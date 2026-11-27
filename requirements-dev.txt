@@ -1,0 +1,7 @@
+# Nástroje povinných kontrol (scripts/check.sh). Pevné verze sdílí CI
+# i lokální prostředí (.venv), aby kontroly všude hlásily totéž.
+mypy==2.4.1
+pylint==4.1.4
+pytest==9.2.0
+PyYAML==6.0.4
+ruff==0.17.6

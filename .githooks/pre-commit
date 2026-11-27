@@ -28,6 +28,17 @@ check_content() {
    return "${errors}"
 }
 
+# Povinné kontroly kódu (scripts/check.sh, stejné jako v CI) nad obsahem
+# indexu, ne nad pracovním stromem: kontroluje se přesně to, co se commituje.
+check_code() {
+   local snap status=0
+   snap="$(mktemp -d)"
+   git checkout-index -a --prefix="${snap}/"
+   CHECK_VENV="${repo_root}/.venv" "${snap}/scripts/check.sh" --root "${snap}" || status=$?
+   rm -rf -- "${snap}"
+   return "${status}"
+}
+
 main() {
    local failed=0
    check_names || failed=1
@@ -39,18 +50,23 @@ main() {
       printf '\ncommit refused: remove the data above from the index (git restore --staged <file>)\n' >&2
       return 1
    fi
+   if ! check_code; then
+      printf '\ncommit refused: fix the checks above (scripts/check.sh)\n' >&2
+      return 1
+   fi
 }
 
 main "$@"
 
 # agent-guard: testy strážce skillů (kanonická verze v linuxadm/scripts/agent_guard).
 # Testuje obsah indexu, ne pracovní strom.
-if git diff --cached --name-only | grep -qE '^(scripts/agent_guard/|skills/|\.claude/skills|\.agents/skills|\.claude/settings\.json)'; then
+guard_paths='^(scripts/agent_guard/|skills/|\.claude/skills|\.agents/skills|\.claude/settings\.json)'
+if git diff --cached --name-only | grep -qE "$guard_paths"; then
   guard_snap=$(mktemp -d)
   trap 'rm -rf -- "$guard_snap"' EXIT
   git checkout-index -a --prefix="$guard_snap/"
   echo "pre-commit: testy strážce skillů" >&2
-  if ! (cd "$guard_snap/scripts/agent_guard" && python3 -m pytest -q -p no:cacheprovider tests >&2); then
+  if ! (cd "$guard_snap/scripts/agent_guard" && python3 -m unittest discover -q -s tests >&2); then
     echo "pre-commit: testy strážce skillů selhaly, commit zastaven" >&2
     exit 1
   fi

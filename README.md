@@ -212,17 +212,19 @@ how to report a vulnerability: [SECURITY.md](SECURITY.md). Operational facts
 are in `knowledge/`, step-by-step procedures in `skills/`.
 
 ```bash
-git config core.hooksPath .githooks       # once per clone: refuses secrets and local files
+git config core.hooksPath .githooks       # once per clone: refuses secrets, local files, failing checks
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # pinned tools, once
 
-pylint $(git ls-files '*.py')             # 10.00/10 on every file, nothing disabled
-ruff check . && ruff format --check . && mypy && python -m pytest -q
+scripts/check.sh   # shellcheck, ruff, mypy, pylint 10/10, no suppressions, unit tests
 docker build -f docker/aptly.Dockerfile -t apt-repo/aptly:test . \
   && docker build -t apt-repo/aptly-it:test tests/integration \
   && docker run --rm --network none apt-repo/aptly-it:test   # aptly + gpg + apt, offline
 tests/e2e/run.sh                                              # compose + real Caddy, curl matrix
 ```
 
-CI runs all of them plus ShellCheck, `docker compose config` with a build of
+`scripts/check.sh` is the single definition of these checks: the pre-commit
+hook runs it on the staged content and the CI workflows call its steps.
+CI runs all of them plus `docker compose config` with a build of
 every profile, and a security workflow: gitleaks over the whole history and
 `scripts/forbidden_files.sh` over the tracked files (no `.env`, mirror
 configuration, keys, databases, sockets or caches).
