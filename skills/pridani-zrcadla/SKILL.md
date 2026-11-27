@@ -1,6 +1,12 @@
 ---
 name: pridani-zrcadla
 description: Přidání, změna nebo odebrání zrcadleného APT repozitáře (PPA, Cloudsmith, vlastní upstream) v `config/mirrors.json`. Použij, když se má zrcadlit nový repozitář, mění se architektury, filtr nebo prefix, nebo když `repo-sync report` hlásí „never synced“ či „No public key“.
+metadata:
+  guard:
+    paths:
+    - config/mirrors.json
+    - config/mirrors.json.example
+    - roles/apt_repo/files/keys/**
 ---
 
 # Přidání zrcadla

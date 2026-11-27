@@ -1,6 +1,10 @@
 ---
 name: novy-zakaznik
 description: Založení zákazníka (účtu) a tokenu v repo-admin, prodloužení, blokace, rotace nebo zrušení tokenu. Použij při každé správě přístupu k repozitáři, i když jde o vlastní stroje (`account ensure`, `token sync`).
+metadata:
+  guard:
+    commands:
+    - \brepo-admin\b[^;&|\n]*\b(account|token)\b
 ---
 
 # Správa zákazníků a tokenů
