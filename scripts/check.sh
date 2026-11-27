@@ -15,7 +15,7 @@ set -Eeuo pipefail
 
 readonly ALL_STEPS=(shellcheck ruff mypy pylint suppressions unit)
 # Jediná schválená výjimka z linterů (knowledge/linter-vyjimky.md).
-readonly NOQA_ALLOWED='^(\./)?(repo_common/proc\.py:[0-9]+:.*noqa: S603 |scripts/agent_guard/guard\.py:[0-9]+:.*noqa: S603 )'
+readonly NOQA_ALLOWED='^(\./)?(repo_common/proc\.py:[0-9]+:.*noqa: S603 |scripts/agent_guard/guard_git\.py:[0-9]+:.*noqa: S603 )'
 
 script_dir="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
 repo_root="$(dirname -- "${script_dir}")"
