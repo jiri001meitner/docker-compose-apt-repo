@@ -11,7 +11,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate docker-compose.yml with .env.ci (all profiles)
         run: docker compose --env-file .env.ci --profile tools config -q
       # Services in the `tools` profile are not built by a plain `build`.

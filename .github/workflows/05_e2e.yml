@@ -11,6 +11,6 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: repo-auth + repo-admin behind Caddy, request matrix
         run: tests/e2e/run.sh
