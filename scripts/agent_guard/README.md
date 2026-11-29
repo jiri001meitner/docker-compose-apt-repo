@@ -113,13 +113,35 @@ se agent zacyklil, kdyby ověření nešlo provést (např. nedostupný host).
 
 ## Napojení na agenty
 
-- **Claude Code**: hooky v `.claude/settings.json` (`PreToolUse`,
-  `PostToolUse`, `PostToolUseFailure`, `SessionStart` se zdrojem `compact`
-  a `Stop`) volají `guard.py claude`. Výsledek se mapuje na `deny`/`ask`
-  u `PreToolUse` a na `decision: block` u `PostToolUse` a `Stop`.
-- **Ostatní agenti** (Gemini, Copilot) zatím napojení nemají. Jádro
-  (`Guard`) je na agentovi nezávislé; adaptér stačí doplnit k funkci
-  `claude_dispatch`. Do té doby za ně jistí jen pre-commit a CI.
+Jádro (`Guard` v `guard.py`) je jedno pro všechny agenty. Agenti se liší jen
+formátem hooků: adaptér v `guard_agents.py` převede událost agenta na
+normalizovanou `Event` (`pre_edit`, `pre_bash`, `post_read`, `post_bash`,
+`bash_failed`, `compacted`, `stop`…) a rozhodnutí jádra zpět do formátu
+agenta. Adaptér neobsahuje žádnou politiku, takže se strážce v jednotlivých
+agentech nemůže chovat jinak. `tests/test_agents.py` posílá stejné scénáře
+ve formátu každého agenta a vyžaduje stejný výsledek; nový adaptér bez
+testů shody test odmítne.
+
+| Agent | Hooky | Volání | Poznámky |
+|---|---|---|---|
+| Claude Code | `.claude/settings.json` | `guard.py claude` | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SessionStart` (compact), `Stop` |
+| Codex CLI | `.codex/hooks.json` | `guard.py codex` | úpravy jdou přes `apply_patch` (cesty z patche), skilly čte shellem; exit kód příkazu není v `PostToolUse`, adaptér ho čte z konce transcriptu; `ask` Codex nepodporuje, strážce místo něj zamítne s prosbou o souhlas uživatele; projektové hooky je třeba v Codexu jednou schválit (`/hooks`), po změně souboru znovu |
+| Antigravity (`agy`) | `.agents/hooks.json` | `guard.py antigravity` | `PostToolUse` neumí předat zprávu modelu, jádro ji odloží a předá v `PreInvocation`; událost zhuštění kontextu agy nemá, takže se načtené skilly po zhuštění nevynulují |
+| Copilot CLI | `.github/hooks/agent-guard.json` | `guard.py copilot <událost>` | payload neobsahuje název události, předává ho příkaz; `preToolUse` nemá kanál pro zprávu o vnitřní chybě |
+
+Soubory s hooky Codexu, Antigravity a Copilotu se generují z adaptérů
+(`config()`); `rozvoz.py` je zapisuje a `tests/test_repo_skills.py` hlídá,
+že se v repozitáři shodují s adaptéry. Hooky volají strážce z kořene gitu
+(`git rev-parse --show-toplevel`).
+
+Ověření v reálném běhu (2026-11-29): Codex CLI 0.172 zamítl úpravu pod
+nenačteným skillem, po načtení ji pustil a zablokoval konec práce bez
+ověření. U Antigravity 1.5.19 jsou zachycené `SessionStart`, `PreInvocation`
+a `Stop` (pole `hookEventName`, `cwd`, `continuationActive`); formát událostí
+nástrojů je podle dokumentace, protože běh přerušila kvóta. Copilot CLI na
+stanici není, adaptér je podle dokumentace. Copilot podle dokumentace čte
+i `.claude/settings.json`, takže může strážce volat dvakrát; jádro je vůči
+tomu odolné (rozhodnutí je stejné), jen se dřív vyčerpá strop blokací konce.
 
 Při vnitřní chybě (např. neplatný blok `guard`) strážce akci propustí
 a uživateli zobrazí `agent-guard nefunguje…`. Kdyby v takové situaci
@@ -152,8 +174,9 @@ Spustí je `python3 -m unittest discover -s tests` i pytest. Testy nespouštěj�
 shell: změnu souborů, kterou by udělal příkaz, provede test sám mezi hookem
 před příkazem a po něm.
 
-Kód je ve dvou modulech: `guard.py` (skilly, stav, jádro, adaptér Claude
-Code) a `guard_git.py` (git, GitHub a CI, bez znalosti skillů a stavu).
+Kód je ve třech modulech: `guard.py` (skilly, stav, jádro, společný
+dispečer událostí), `guard_agents.py` (adaptéry agentů, jen překlad formátu)
+a `guard_git.py` (git, GitHub a CI, bez znalosti skillů a stavu).
 Programy (git, gh) strážce spouští jen přes `run_tool` v `guard_git.py`: absolutní
 cesta z `PATH`, seznam argumentů, bez shellu. Je to jediné místo s výjimkou
 z linteru (`noqa: S603`, ruff nepozná ověřený vstup); `check.sh` jinou
@@ -161,15 +184,17 @@ nepustí.
 
 | Soubor | Co testuje | Shodný všude |
 |---|---|---|
-| `tests/test_guard.py` | jádro a adaptér na umělých skillech | ano |
-| `tests/test_repo_skills.py` | skilly repozitáře: blok guard, frontmatter podle specifikace, symlinky, hooky v `.claude/settings.json` | ano |
+| `tests/test_guard.py` | jádro a adaptér Claude Code na umělých skillech | ano |
+| `tests/test_agents.py` | shoda adaptérů: stejné scénáře ve formátu všech agentů | ano |
+| `tests/test_repo_skills.py` | skilly repozitáře: blok guard, frontmatter podle specifikace, symlinky, hooky v `.claude/settings.json` a soubory s hooky ostatních agentů | ano |
 | `tests/test_repo_triggers.py` | spouštěče konkrétních skillů repozitáře | ne (volitelný) |
 | `tests/test_versions.py` | kontrola verzí (`versions.py`) s podvrženými zdroji | ano |
 | `tests/test_rozvoz.py` | rozvoz do cílů | ne (jen linuxadm) |
-| `tests/guard_module.py` | načtení `guard.py` a `guard_git.py` pro testy, sdílené pomůcky | ano |
+| `tests/guard_module.py` | načtení modulů strážce pro testy, sdílené pomůcky | ano |
 
 `.githooks/pre-commit` pouští `check.sh` nad obsahem indexu při změně
-strážce, skillu, symlinků skillů nebo `.claude/settings.json`.
+strážce, skillu, symlinků skillů nebo hooků agentů (`.claude/settings.json`,
+`.codex/`, `.agents/`, `.github/hooks/`).
 
 ## Strážce v dalších repozitářích
 
@@ -185,7 +210,8 @@ scripts/agent_guard/rozvoz.py           # srovná všechny cíle
 Skript zkopíruje strážce a soubory označené „shodný všude“, sdílené skilly
 (`aktualni-verze` a `cekani-na-ci` do všech cílů, `web-*` do webových)
 a jejich řádky v `skills/INDEX.md`, zajistí symlinky skillů, hooky
-v `.claude/settings.json` (cizí hooky zachová) a krok v `.githooks/pre-commit`
+v `.claude/settings.json` (cizí hooky zachová), soubory s hooky ostatních
+agentů (soubor s cizími hooky odmítne přepsat) a krok v `.githooks/pre-commit`
 (zastaralý krok nahradí). Po změně cíle spustí jeho `scripts/check.sh`, má-li
 ho; selhání ohlásí a vrátí kód 1, takový cíl se necommituje. Po commitu
 a pushi cíle se čeká na výsledek jeho CI (AGENTS.md, „Ověřování podle dopadu
@@ -196,3 +222,5 @@ rozvoz neřeší.
 Podprojekt s vlastním `skills/` uvnitř repozitáře (např. `~/bin/typst_to_pdf`)
 kopii nepotřebuje: jeho `.claude/settings.json` volá strážce nadřazeného
 repozitáře a kořenem je `CLAUDE_PROJECT_DIR`, tedy adresář podprojektu.
+Ostatní agenti `CLAUDE_PROJECT_DIR` nemají, kořenem je pro ně repozitář, ve
+kterém strážce leží; skilly podprojektu tam strážce nevynucuje.

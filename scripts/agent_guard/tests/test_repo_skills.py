@@ -10,7 +10,7 @@ import json
 import unittest
 
 import yaml
-from guard_module import REPO, guard
+from guard_module import REPO, guard, guard_agents
 
 # Limity délky, které kontroluje validátor skills-ref.
 NAME_MAX = 64
@@ -62,6 +62,17 @@ class RepoSkillsTest(unittest.TestCase):
             if any(GUARD_SCRIPT in h["command"] for h in e["hooks"])
         ]
         self.assertLessEqual({"Read", "Skill", "Bash", "Edit"}, set(post[0].split("|")))
+
+    def test_agent_hooks_match_adapters(self) -> None:
+        """Hooky ostatních agentů odpovídají adaptérům (rozvoz.py je generuje)."""
+        for adapter in guard_agents.ADAPTERS.values():
+            if not adapter.config_path:
+                continue
+            with self.subTest(agent=adapter.name):
+                path = REPO / adapter.config_path
+                self.assertTrue(path.is_file(), f"{adapter.config_path} chybí, spusť rozvoz.py")
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(text, guard_agents.config_text(adapter))
 
 
 if __name__ == "__main__":

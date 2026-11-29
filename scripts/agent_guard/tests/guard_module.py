@@ -1,4 +1,4 @@
-"""Načte `guard.py` a `guard_git.py` jako moduly pro testy (nejsou to balíčky)
+"""Načte `guard.py`, `guard_git.py` a `guard_agents.py` jako moduly pro testy (nejsou to balíčky)
 a sdílené pomůcky."""
 
 from __future__ import annotations
@@ -26,8 +26,9 @@ def load_module(name: str, path: Path) -> ModuleType:
 
 
 _GUARD_DIR = Path(__file__).resolve().parents[1]
-# guard.py importuje guard_git; ten musí být v sys.modules dřív.
+# guard.py importuje guard_git a guard_agents; ty musí být v sys.modules dřív.
 guard_git = load_module("guard_git", _GUARD_DIR / "guard_git.py")
+guard_agents = load_module("guard_agents", _GUARD_DIR / "guard_agents.py")
 guard = load_module("guard", _GUARD_DIR / "guard.py")
 
 # Kořen repozitáře, ve kterém strážce leží (scripts/agent_guard/tests/…).

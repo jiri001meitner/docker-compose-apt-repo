@@ -3,8 +3,8 @@
 
 Pravidla nejsou v tomto souboru. Každý `skills/<nazev>/SKILL.md` je má
 ve frontmatteru v bloku `metadata.guard` (popis v `scripts/agent_guard/README.md`).
-Jádro je nezávislé na agentovi. Napojení na Claude Code zajišťuje adaptér
-`claude` (hooky v `.claude/settings.json`), další agenti mohou mít vlastní.
+Jádro je nezávislé na agentovi. Formát hooků jednotlivých agentů (Claude Code,
+Codex, Antigravity, Copilot CLI) překládají adaptéry v `guard_agents.py`.
 
 Stav (načtené skilly, upravené soubory, proběhlá ověření) se vede pro každou
 session zvlášť v `${XDG_STATE_HOME:-~/.local/state}/agent-guard/`.
@@ -30,6 +30,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
+from guard_agents import ADAPTERS, Adapter, Decision, Event
 from guard_git import (
     GIT_PUSH,
     changed_files,
@@ -172,16 +173,6 @@ class Skill:
     def rel_path(self) -> str:
         """Cesta k SKILL.md relativně ke kořeni projektu."""
         return f"skills/{self.name}/SKILL.md"
-
-
-@dataclass
-class Decision:
-    """Výsledek vyhodnocení události, nezávislý na agentovi."""
-
-    action: str = "allow"  # allow | deny | ask | feedback | block_stop
-    reason: str = ""
-    user_message: str = ""
-    context: str = ""
 
 
 class GuardConfigError(ValueError):
@@ -478,8 +469,8 @@ class Guard:
                 f"kontextu) nenačetl celý i s povinnými soubory. Spouštěč: {trigger}\n"
                 + "\n".join(lines)
                 + "\n"
-                "Načti skill (nástrojem Skill, nebo celý SKILL.md nástrojem Read) a uvedené "
-                "soubory nástrojem Read, postupuj podle nich a akci zopakuj."
+                "Načti celý SKILL.md (nativně jako skill, nástrojem pro čtení souboru nebo "
+                "cat) i uvedené soubory, postupuj podle nich a akci zopakuj."
             ),
         )
 
@@ -774,99 +765,86 @@ class Guard:
         return result
 
 
-# --- adaptér Claude Code ---------------------------------------------------
-
-EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+# --- napojení na agenty (adaptéry v guard_agents.py) ------------------------
 
 
-def claude_edit_target(tool_input: dict[str, Any]) -> tuple[str, str]:
-    """Cesta a nový text z parametrů nástroje pro úpravy."""
-    path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
-    parts = [str(tool_input.get(k, "")) for k in ("new_string", "content", "new_source")]
-    parts += [
-        str(e.get("new_string", "")) for e in tool_input.get("edits") or [] if isinstance(e, dict)
-    ]
-    return path, "\n".join(parts)
-
-
-def claude_dispatch(guard: Guard, payload: dict[str, Any]) -> Decision:
-    """Převede událost Claude Code na volání jádra."""
-    event = payload.get("hook_event_name", "")
-    tool = payload.get("tool_name", "")
-    tool_input = payload.get("tool_input") or {}
-    cwd = Path(payload.get("cwd") or guard.root)
-    tool_use_id = str(payload.get("tool_use_id", ""))
+def apply_event(guard: Guard, event: Event, cwd: Path) -> Decision:
+    """Normalizovaná událost → volání jádra. Shodné pro všechny agenty."""
+    path = to_abs(event.path, cwd) if event.path else None
     decision = Decision()
-    if event == "PreToolUse" and tool in EDIT_TOOLS:
-        path, text = claude_edit_target(tool_input)
-        decision = guard.pre_edit(to_abs(path, cwd), text) if path else Decision()
-    elif event == "PreToolUse" and tool == "Bash":
-        decision = guard.pre_bash(str(tool_input.get("command", "")), cwd, tool_use_id)
-    elif event == "PostToolUse" and tool == "Read":
-        guard.post_read(to_abs(str(tool_input.get("file_path", "")), cwd))
-    elif event == "PostToolUse" and tool == "Skill":
-        response = payload.get("tool_response")
-        if not (isinstance(response, dict) and response.get("success") is False):
-            guard.post_skill(str(tool_input.get("skill", "")))
-    elif event == "PostToolUse" and tool in EDIT_TOOLS:
-        path, _ = claude_edit_target(tool_input)
-        if path:
-            guard.post_edit(to_abs(path, cwd))
-    elif event == "PostToolUse" and tool == "Bash":
-        decision = guard.post_bash(str(tool_input.get("command", "")), tool_use_id, cwd)
-    elif event == "PostToolUseFailure" and tool == "Bash":
-        guard.state["snapshots"].pop(tool_use_id, None)
-    elif event == "SessionStart" and payload.get("source") == "compact":
+    if event.kind == "pre_edit" and path:
+        decision = guard.pre_edit(path, event.text)
+    elif event.kind == "pre_bash":
+        decision = guard.pre_bash(event.command, cwd, event.call_id)
+    elif event.kind == "post_read" and path:
+        guard.post_read(path)
+    elif event.kind == "post_skill":
+        guard.post_skill(event.text)
+    elif event.kind == "post_edit" and path:
+        guard.post_edit(path)
+    elif event.kind == "post_bash":
+        decision = guard.post_bash(event.command, event.call_id, cwd)
+    elif event.kind == "bash_failed":
+        guard.state["snapshots"].pop(event.call_id, None)
+    elif event.kind == "compacted":
         decision = guard.compacted()
-    elif event == "Stop":
+    elif event.kind == "stop":
         cleanup_states()
-        decision = guard.stop(bool(payload.get("stop_hook_active")))
+        decision = guard.stop(event.stop_active)
     return decision
 
 
-def claude_output(event: str, decision: Decision) -> dict[str, Any]:
-    """Výstup hooku Claude Code pro rozhodnutí jádra."""
-    out: dict[str, Any] = {}
-    if decision.action in ("deny", "ask"):
-        out["hookSpecificOutput"] = {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": decision.action,
-            "permissionDecisionReason": decision.reason,
-        }
-    elif decision.action in ("feedback", "block_stop"):
-        out["decision"] = "block"
-        out["reason"] = decision.reason
-    if decision.context:
-        out["hookSpecificOutput"] = {"hookEventName": event, "additionalContext": decision.context}
-    if decision.user_message:
-        out["systemMessage"] = decision.user_message
-    return out
+def apply_events(guard: Guard, adapter: Adapter, events: tuple[Event, ...], cwd: Path) -> Decision:
+    """Všechny události jednoho hooku; první zamítnutí rozhoduje.
+
+    Zpětnou vazbu po nástroji, kterou agent neumí předat, jádro odloží
+    a předá před dalším voláním modelu (událost before_model).
+    """
+    decision = Decision()
+    for event in events:
+        if event.kind == "before_model":
+            deferred = guard.state.pop("deferred", [])
+            if deferred:
+                decision = Decision(context="agent-guard:\n" + "\n\n".join(deferred))
+            continue
+        result = apply_event(guard, event, cwd)
+        if result.action == "feedback" and not adapter.post_feedback:
+            guard.state.setdefault("deferred", []).append(result.reason)
+            result = Decision(user_message=result.user_message, context=result.context)
+        if decision.action == "allow":
+            decision = result
+    return decision
 
 
-def run_claude(raw: str, root: Path) -> dict[str, Any]:
-    """Zpracuje jednu událost Claude Code; při vnitřní chybě akci propustí."""
+def run(agent: str, raw: str, root: Path, event: str = "") -> dict[str, Any]:
+    """Zpracuje jednu událost hooku agenta; při vnitřní chybě akci propustí."""
+    adapter = ADAPTERS[agent]
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError:
         return {}
-    event = str(payload.get("hook_event_name", ""))
+    if not isinstance(payload, dict):
+        return {}
+    parsed = adapter.parse(payload, event)
     try:
         skills = load_skills(root)
-        with session_state(str(payload.get("session_id", ""))) as state:
-            guard = Guard(root, skills, state, str(payload.get("agent_id") or MAIN_AGENT))
-            decision = claude_dispatch(guard, payload)
+        with session_state(parsed.session) as state:
+            guard = Guard(root, skills, state, parsed.agent or MAIN_AGENT)
+            decision = apply_events(guard, adapter, parsed.events, Path(parsed.cwd or root))
     except (GuardConfigError, re.error, yaml.YAMLError, OSError) as exc:
-        return {"systemMessage": f"agent-guard nefunguje, akce prošla bez kontroly: {exc}"}
-    return claude_output(event, decision)
+        decision = Decision(user_message=f"agent-guard nefunguje, akce prošla bez kontroly: {exc}")
+    return adapter.render(parsed.event, decision)
 
 
 def main(argv: list[str]) -> int:
-    """Vstupní bod: `guard.py claude` čte událost hooku ze stdin."""
-    if argv[1:] != ["claude"]:
-        print("použití: guard.py claude < událost.json", file=sys.stderr)
+    """Vstupní bod: `guard.py <agent> [událost]` čte událost hooku ze stdin."""
+    agent, *event = argv[1:] or [""]
+    if agent not in ADAPTERS or len(event) > 1:
+        agents = "|".join(ADAPTERS)
+        print(f"použití: guard.py {{{agents}}} [událost] < událost.json", file=sys.stderr)
         return 2
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
-    out = run_claude(sys.stdin.read(), root)
+    out = run(agent, sys.stdin.read(), root, "".join(event))
     if out:
         print(json.dumps(out, ensure_ascii=False))
     return 0

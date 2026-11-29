@@ -60,7 +60,7 @@ main "$@"
 
 # agent-guard: testy strážce skillů (kanonická verze v linuxadm/scripts/agent_guard).
 # Testuje obsah indexu, ne pracovní strom.
-guard_paths='^(scripts/agent_guard/|skills/|\.claude/skills|\.agents/skills|\.claude/settings\.json)'
+guard_paths='^(scripts/agent_guard/|skills/|\.claude/skills|\.agents/|\.claude/settings\.json|\.codex/|\.github/hooks/)'
 if git diff --cached --name-only | grep -qE "$guard_paths"; then
   guard_snap=$(mktemp -d)
   trap 'rm -rf -- "$guard_snap"' EXIT

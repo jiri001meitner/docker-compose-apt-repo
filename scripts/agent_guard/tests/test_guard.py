@@ -1,6 +1,6 @@
 """Testy strážce skillů (scripts/agent_guard/guard.py).
 
-Události se posílají stejně jako z Claude Code (JSON hooku) přes `run_claude`,
+Události se posílají stejně jako z Claude Code (JSON hooku) přes `run("claude", …)`,
 takže testy pokrývají jádro i adaptér. Stav sessions jde do dočasného adresáře.
 Příkazy se v testech nespouštějí: změnu souborů, kterou by příkaz udělal,
 provede test sám mezi hookem před příkazem a po něm.
@@ -162,7 +162,7 @@ class Session:
         }
         if self.agent_id:
             payload["agent_id"] = self.agent_id
-        result: dict[str, Any] = guard.run_claude(json.dumps(payload), self.root)
+        result: dict[str, Any] = guard.run("claude", json.dumps(payload), self.root)
         return result
 
     def read(self, path: str | Path) -> None:
@@ -292,7 +292,7 @@ class EditAndReadTest(GuardCase):
 
     def test_invalid_json_is_ignored(self) -> None:
         """Neplatný vstup hooku nic neudělá."""
-        self.assertFalse(guard.run_claude("není json", self.project))
+        self.assertFalse(guard.run("claude", "není json", self.project))
 
 
 class BashTest(GuardCase):
