@@ -192,22 +192,35 @@ nepustí.
 | `tests/test_repo_triggers.py` | spouštěče konkrétních skillů repozitáře | ne (volitelný) |
 | `tests/test_versions.py` | kontrola verzí (`versions.py`) s podvrženými zdroji | ano |
 | `tests/test_rozvoz.py` | rozvoz do cílů | ne (jen linuxadm) |
+| `tests/test_projekty.py` | evidence projektů (`projekty.py`, `projekty.toml`) | ne (jen linuxadm) |
 | `tests/guard_module.py` | načtení modulů strážce pro testy, sdílené pomůcky | ano |
 
 `.githooks/pre-commit` pouští `check.sh` nad obsahem indexu při změně
-strážce, skillu, symlinků skillů nebo hooků agentů (`.claude/settings.json`,
-`.codex/`, `.agents/`, `.github/hooks/`).
+strážce, skillu, symlinků skillů, hooků agentů (`.claude/settings.json`,
+`.codex/`, `.agents/`, `.github/hooks/`) nebo evidence projektů (`projekty.toml`).
 
 ## Strážce v dalších repozitářích
 
 Kanonická verze je v `linuxadm/scripts/agent_guard`, stejně jako sdílené
 skilly `web-uprava`, `web-zalozeni` a `web-overeni` v `linuxadm/skills/`.
-Do ostatních projektů je kopíruje `rozvoz.py` (seznam cílů je v něm):
+Do ostatních projektů je kopíruje `rozvoz.py`. Cíle bere z evidence
+projektů `projekty.toml` v kořeni linuxadm (jediný seznam všech projektů,
+modul `projekty.py`); nový projekt se do ní zapíše hned při založení (skill
+`zakladani-repozitare`):
 
 ```bash
 scripts/agent_guard/rozvoz.py --check   # jen rozdíly, kód 1 při rozdílu
 scripts/agent_guard/rozvoz.py           # srovná všechny cíle
+scripts/agent_guard/rozvoz.py --only ~/docker/novy   # jen jeden projekt
 ```
+
+Kromě rozdílů vypíše, co projektu chybí ze základu podle skillu
+`zakladani-repozitare` (`AGENTS.md` a symlinky na něj, `SECURITY.md`,
+`ARCHITECTURE.md`, `knowledge/INDEX.md`, `skills/INDEX.md`, `.gitignore`,
+`.githooks/pre-commit`, zapnutý `core.hooksPath`), a vlastní repozitáře na
+stanici, které v evidenci nejsou (hledá v `[hledani]`; klony, zálohy a forky
+patří do `[[ignorovat]]` s důvodem). Základ rozvoz nevytváří, obsah těch
+souborů je věc projektu; doplní ho agent podle skillu.
 
 Skript zkopíruje strážce a soubory označené „shodný všude“, sdílené skilly
 (`aktualni-verze` a `cekani-na-ci` do všech cílů, `web-*` do webových)
