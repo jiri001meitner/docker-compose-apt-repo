@@ -177,48 +177,70 @@ class AntigravityDriver(Driver):
     """Formát Antigravity CLI (agy)."""
 
     agent = "antigravity"
+    stops = 0  # executionNum: kolikátý Stop v jednom tahu (po blokacích)
 
     def base(self, event: str, **fields: Any) -> dict[str, Any]:
         """Společná pole události."""
         return {
             "conversationId": "a",
             "cwd": str(self.root),
+            "error": "",
             "hookEventName": event,
+            "transcriptPath": str(self.transcript),
             "workspacePaths": [str(self.root)],
             "modelName": "m",
             **fields,
         }
 
-    def tool(self, event: str, name: str, args: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    @property
+    def transcript(self) -> Path:
+        """transcript_full.jsonl konverzace."""
+        return self.tmp / "agy-transcript.jsonl"
+
+    def tool(self, event: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Událost nástroje."""
-        call = {"name": name, "args": args}
-        return self.send(self.base(event, toolCall=call, stepIdx=self.step, **fields))
+        call = {"name": name, "args": args, "id": f"call_{self.step}"}
+        return self.send(self.base(event, toolCall=call, stepIdx=self.step))
 
     def pre_bash(self, command: str) -> dict[str, Any]:
         """run_command před."""
         return self.tool("PreToolUse", "run_command", {"CommandLine": command})
 
     def post_bash(self, command: str, ok: bool) -> dict[str, Any]:
-        """run_command po; selhání je v poli error."""
-        error = {} if ok else {"error": "exit status 1"}
-        self.tool("PostToolUse", "run_command", {"CommandLine": command}, **error)
+        """run_command po: `error` je prázdné i při selhání, exit kód zapíše
+        agy do transcriptu až po PostToolUse (jako agy 1.5.19)."""
+        self.tool("PostToolUse", "run_command", {"CommandLine": command})
+        result = {
+            "step_index": self.step,
+            "type": "GENERIC",
+            "status": "DONE",
+            "content": f"Command exited with code {0 if ok else 1}.\n\nNo output.",
+        }
+        with self.transcript.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(result) + "\n")
         return self.send(self.base("PreInvocation", invocationNum=self.step))
 
     def edit(self, rel: str, text: str) -> dict[str, Any]:
-        """replace_file_content před a po."""
-        args = {"TargetFile": str(self.root / rel), "ReplacementContent": text}
-        out = self.tool("PreToolUse", "replace_file_content", args)
+        """edit_file před a po."""
+        self.step += 1
+        args = {"Path": str(self.root / rel), "Target": "x", "Replacement": text}
+        out = self.tool("PreToolUse", "edit_file", args)
         if not self.denied(out):
-            self.tool("PostToolUse", "replace_file_content", args)
+            self.tool("PostToolUse", "edit_file", args)
         return out
 
     def read(self, rel: str) -> None:
-        """view_file."""
-        self.tool("PostToolUse", "view_file", {"AbsolutePath": str(self.root / rel)})
+        """read_file."""
+        self.step += 1
+        self.tool("PostToolUse", "read_file", {"Path": str(self.root / rel)})
 
     def stop(self, active: bool = False) -> dict[str, Any]:
         """Stop."""
-        return self.send(self.base("Stop", continuationActive=active, fullyIdle=True))
+        if not active:
+            self.stops = 0
+        fields = {"continuationActive": False, "executionNum": self.stops, "fullyIdle": True}
+        self.stops += 1
+        return self.send(self.base("Stop", **fields))
 
     def denied(self, out: dict[str, Any]) -> bool:
         """decision deny."""
@@ -284,6 +306,13 @@ class CopilotDriver(Driver):
         return str(out.get("additionalContext", ""))
 
 
+def guard_state(tmp: Path) -> dict[str, Any]:
+    """Stav strážce jediné session v testu."""
+    (path,) = (tmp / "state" / "agent-guard").glob("*.json")
+    state: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return state
+
+
 DRIVERS: tuple[type[Driver], ...] = (ClaudeDriver, CodexDriver, AntigravityDriver, CopilotDriver)
 
 
@@ -324,6 +353,17 @@ class AgentParityTest(GuardCase):
                 driver.bash("./check_conf.sh", ok=False)
                 self.assertTrue(driver.stop_blocked(driver.stop(active=True)))
                 driver.bash("./check_conf.sh")
+                self.assertFalse(driver.stop_blocked(driver.stop(active=True)))
+
+    def test_stop_block_limit(self) -> None:
+        """Opakovaná blokace konce práce má ve všech agentech stejný strop."""
+        for driver in self.drivers():
+            with self.subTest(agent=driver.agent):
+                driver.read("skills/edit-skill/SKILL.md")
+                driver.edit("conf/a.conf", "y")
+                self.assertTrue(driver.stop_blocked(driver.stop()))
+                for _ in range(guard.STOP_BLOCK_LIMIT - 1):
+                    self.assertTrue(driver.stop_blocked(driver.stop(active=True)))
                 self.assertFalse(driver.stop_blocked(driver.stop(active=True)))
 
     def test_shell_edit_gives_feedback(self) -> None:
@@ -372,6 +412,26 @@ class AdapterFormatTest(GuardCase):
         driver = AntigravityDriver(self.project, self.tmp)
         self.assertEqual(driver.pre_bash("ls"), {"decision": "allow"})
         self.assertEqual(driver.stop(), {"decision": "stop"})
+
+    def test_antigravity_result_resolved_later(self) -> None:
+        """Exit kód run_command se dořeší při dalším hooku, až je v transcriptu.
+
+        Selhané ověření, po kterém agy rovnou skončí (Stop bez PreInvocation),
+        konec práce nepustí.
+        """
+        driver = AntigravityDriver(self.project, self.tmp)
+        driver.read("skills/edit-skill/SKILL.md")
+        driver.edit("conf/a.conf", "y")
+        driver.step += 1
+        driver.pre_bash("./check_conf.sh")
+        driver.tool("PostToolUse", "run_command", {"CommandLine": "./check_conf.sh"})
+        self.assertEqual(len(guard_state(self.tmp)["pending"]), 1)
+        driver.send(driver.base("PreInvocation"))
+        self.assertEqual(len(guard_state(self.tmp)["pending"]), 1)
+        result = {"step_index": driver.step, "content": "Command exited with code 2."}
+        driver.transcript.write_text(json.dumps(result) + "\n", encoding="utf-8")
+        self.assertTrue(driver.stop_blocked(driver.stop()))
+        self.assertEqual(guard_state(self.tmp)["pending"], [])
 
     def test_internal_error_reaches_every_agent(self) -> None:
         """Rozbitý skill: akce projde a chybu uvidí uživatel nebo model.

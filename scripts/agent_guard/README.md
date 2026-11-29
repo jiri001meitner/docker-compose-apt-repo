@@ -116,7 +116,7 @@ se agent zacyklil, kdyby ověření nešlo provést (např. nedostupný host).
 Jádro (`Guard` v `guard.py`) je jedno pro všechny agenty. Agenti se liší jen
 formátem hooků: adaptér v `guard_agents.py` převede událost agenta na
 normalizovanou `Event` (`pre_edit`, `pre_bash`, `post_read`, `post_bash`,
-`bash_failed`, `compacted`, `stop`…) a rozhodnutí jádra zpět do formátu
+`bash_failed`, `bash_pending`, `compacted`, `stop`…) a rozhodnutí jádra zpět do formátu
 agenta. Adaptér neobsahuje žádnou politiku, takže se strážce v jednotlivých
 agentech nemůže chovat jinak. `tests/test_agents.py` posílá stejné scénáře
 ve formátu každého agenta a vyžaduje stejný výsledek; nový adaptér bez
@@ -126,7 +126,7 @@ testů shody test odmítne.
 |---|---|---|---|
 | Claude Code | `.claude/settings.json` | `guard.py claude` | `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SessionStart` (compact), `Stop` |
 | Codex CLI | `.codex/hooks.json` | `guard.py codex` | úpravy jdou přes `apply_patch` (cesty z patche), skilly čte shellem; exit kód příkazu není v `PostToolUse`, adaptér ho čte z konce transcriptu; `ask` Codex nepodporuje, strážce místo něj zamítne s prosbou o souhlas uživatele; projektové hooky je třeba v Codexu jednou schválit (`/hooks`), po změně souboru znovu |
-| Antigravity (`agy`) | `.agents/hooks.json` | `guard.py antigravity` | `PostToolUse` neumí předat zprávu modelu, jádro ji odloží a předá v `PreInvocation`; událost zhuštění kontextu agy nemá, takže se načtené skilly po zhuštění nevynulují |
+| Antigravity (`agy`) | `.agents/hooks.json` | `guard.py antigravity` | nástroje `read_file`, `edit_file`, `write_file`, `run_command` (parametr `Path`; názvy z dokumentace IDE `view_file`, `*_file_content` se přijímají také); `PostToolUse` neumí předat zprávu modelu, jádro ji odloží a předá v `PreInvocation`; exit kód příkazu `PostToolUse` nenese (`error` je prázdné i při selhání) a do transcriptu ho agy zapíše až po hooku, proto se výsledek dořeší při dalším hooku (`bash_pending`); opakovaný `Stop` pozná podle `executionNum` (`continuationActive` je vždy `false`); událost zhuštění kontextu agy nemá, takže se načtené skilly po zhuštění nevynulují |
 | Copilot CLI | `.github/hooks/agent-guard.json` | `guard.py copilot <událost>` | payload neobsahuje název události, předává ho příkaz; `preToolUse` nemá kanál pro zprávu o vnitřní chybě |
 
 Soubory s hooky Codexu, Antigravity a Copilotu se generují z adaptérů
@@ -136,10 +136,12 @@ Soubory s hooky Codexu, Antigravity a Copilotu se generují z adaptérů
 
 Ověření v reálném běhu (2026-11-29): Codex CLI 0.172 zamítl úpravu pod
 nenačteným skillem, po načtení ji pustil a zablokoval konec práce bez
-ověření. U Antigravity 1.5.19 jsou zachycené `SessionStart`, `PreInvocation`
-a `Stop` (pole `hookEventName`, `cwd`, `continuationActive`); formát událostí
-nástrojů je podle dokumentace, protože běh přerušila kvóta. Copilot CLI na
-stanici není, adaptér je podle dokumentace. Copilot podle dokumentace čte
+ověření. Antigravity CLI 1.5.19: zamítnutí úpravy pod nenačteným skillem,
+uznání načtení přes `read_file`, zpětná vazba po úpravě shellem
+v `PreInvocation`, blokace konce bez ověření, neuznání selhaného ověření
+(exit kód z transcriptu) a strop blokací. Formáty v `tests/test_agents.py`
+odpovídají zachyceným událostem. Copilot CLI na stanici není, adaptér je jen
+podle dokumentace a živě neověřený. Copilot podle dokumentace čte
 i `.claude/settings.json`, takže může strážce volat dvakrát; jádro je vůči
 tomu odolné (rozhodnutí je stejné), jen se dřív vyčerpá strop blokací konce.
 

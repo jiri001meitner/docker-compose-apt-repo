@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
-from guard_agents import ADAPTERS, Adapter, Decision, Event
+from guard_agents import ADAPTERS, Adapter, Decision, Event, Parsed
 from guard_git import (
     GIT_PUSH,
     changed_files,
@@ -786,6 +786,9 @@ def apply_event(guard: Guard, event: Event, cwd: Path) -> Decision:
         decision = guard.post_bash(event.command, event.call_id, cwd)
     elif event.kind == "bash_failed":
         guard.state["snapshots"].pop(event.call_id, None)
+    elif event.kind == "bash_pending":
+        item = {"command": event.command, "call_id": event.call_id, "ref": event.ref}
+        guard.state.setdefault("pending", []).append({**item, "cwd": str(cwd)})
     elif event.kind == "compacted":
         decision = guard.compacted()
     elif event.kind == "stop":
@@ -794,20 +797,44 @@ def apply_event(guard: Guard, event: Event, cwd: Path) -> Decision:
     return decision
 
 
-def apply_events(guard: Guard, adapter: Adapter, events: tuple[Event, ...], cwd: Path) -> Decision:
+def resolve_pending(guard: Guard, parsed: Parsed) -> list[tuple[Event, Path]]:
+    """Odložené příkazy, jejichž výsledek už agent zná, jako post_bash/bash_failed.
+
+    Na konci práce (final) se nevyřešený výsledek bere jako úspěch, stejně
+    jako u agentů, kteří exit kód nepředají vůbec.
+    """
+    final = any(e.kind == "stop" for e in parsed.events)
+    resolved: list[tuple[Event, Path]] = []
+    keep: list[dict[str, str]] = []
+    for item in guard.state.get("pending", []):
+        code = parsed.exit_code(item["ref"]) if parsed.exit_code else None
+        if code is None and not final:
+            keep.append(item)
+            continue
+        kind = "post_bash" if code in (0, None) else "bash_failed"
+        event = Event(kind, command=item["command"], call_id=item["call_id"])
+        resolved.append((event, Path(item["cwd"])))
+    guard.state["pending"] = keep
+    return resolved
+
+
+def apply_events(guard: Guard, adapter: Adapter, parsed: Parsed, cwd: Path) -> Decision:
     """Všechny události jednoho hooku; první zamítnutí rozhoduje.
 
+    Nejdřív se dořeší odložené příkazy z dřívějších hooků (bash_pending).
     Zpětnou vazbu po nástroji, kterou agent neumí předat, jádro odloží
     a předá před dalším voláním modelu (událost before_model).
     """
+    events = resolve_pending(guard, parsed)
+    events += [(e, cwd) for e in parsed.events]
     decision = Decision()
-    for event in events:
+    for event, event_cwd in events:
         if event.kind == "before_model":
             deferred = guard.state.pop("deferred", [])
             if deferred:
                 decision = Decision(context="agent-guard:\n" + "\n\n".join(deferred))
             continue
-        result = apply_event(guard, event, cwd)
+        result = apply_event(guard, event, event_cwd)
         if result.action == "feedback" and not adapter.post_feedback:
             guard.state.setdefault("deferred", []).append(result.reason)
             result = Decision(user_message=result.user_message, context=result.context)
@@ -830,7 +857,7 @@ def run(agent: str, raw: str, root: Path, event: str = "") -> dict[str, Any]:
         skills = load_skills(root)
         with session_state(parsed.session) as state:
             guard = Guard(root, skills, state, parsed.agent or MAIN_AGENT)
-            decision = apply_events(guard, adapter, parsed.events, Path(parsed.cwd or root))
+            decision = apply_events(guard, adapter, parsed, Path(parsed.cwd or root))
     except (GuardConfigError, re.error, yaml.YAMLError, OSError) as exc:
         decision = Decision(user_message=f"agent-guard nefunguje, akce prošla bez kontroly: {exc}")
     return adapter.render(parsed.event, decision)
