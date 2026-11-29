@@ -13,7 +13,10 @@ Text pokynu to nezaručí. Strážce to vynutí na úrovni prostředí:
    vzdálený repozitář nepatří vlastníkům z `own_owners`, vyžaduje skill
    `prispivani-do-cizich-projektu`. Odesílaný text nesmí obsahovat zakázané
    vzory a odeslání ven musí schválit uživatel.
-4. **CI po pushi.** Po `git push` nejde práci ukončit, dokud CI pushnutého
+4. **Nejvyšší dostupné verze.** Po úpravě workflowu nebo `requirements*.txt`
+   nejde práci ukončit bez úspěšného `versions.py` (skill `aktualni-verze`,
+   běžné ověření `verify`).
+5. **CI po pushi.** Po `git push` nejde práci ukončit, dokud CI pushnutého
    commitu neskončí úspěchem (skill `cekani-na-ci`, klíč `ci_after_push`).
 
 Strážce nic nerozhoduje „podle uvážení“. Pravidla jsou v blocích
@@ -161,6 +164,7 @@ nepustí.
 | `tests/test_guard.py` | jádro a adaptér na umělých skillech | ano |
 | `tests/test_repo_skills.py` | skilly repozitáře: blok guard, frontmatter podle specifikace, symlinky, hooky v `.claude/settings.json` | ano |
 | `tests/test_repo_triggers.py` | spouštěče konkrétních skillů repozitáře | ne (volitelný) |
+| `tests/test_versions.py` | kontrola verzí (`versions.py`) s podvrženými zdroji | ano |
 | `tests/test_rozvoz.py` | rozvoz do cílů | ne (jen linuxadm) |
 | `tests/guard_module.py` | načtení `guard.py` a `guard_git.py` pro testy, sdílené pomůcky | ano |
 
@@ -179,7 +183,7 @@ scripts/agent_guard/rozvoz.py           # srovná všechny cíle
 ```
 
 Skript zkopíruje strážce a soubory označené „shodný všude“, sdílené skilly
-(`cekani-na-ci` do všech cílů, `web-*` do webových)
+(`aktualni-verze` a `cekani-na-ci` do všech cílů, `web-*` do webových)
 a jejich řádky v `skills/INDEX.md`, zajistí symlinky skillů, hooky
 v `.claude/settings.json` (cizí hooky zachová) a krok v `.githooks/pre-commit`
 (zastaralý krok nahradí). Po změně cíle spustí jeho `scripts/check.sh`, má-li

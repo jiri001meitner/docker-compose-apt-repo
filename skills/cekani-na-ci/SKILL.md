@@ -43,6 +43,10 @@ gh run list --commit "$sha" --json workflowName,conclusion
 - Běhy se nemusí objevit hned. Workflow, který se změny netýká (filtr
   `paths`), se nespustí vůbec; repozitář bez běhů po 90 s strážce bere jako
   repozitář bez CI.
+- **Varování** v anotacích běhu (`gh run view <id>`, oddíl ANNOTATIONS),
+  např. „Node.js 20 is deprecated“, se řeší jako selhání, i když je běh
+  `success` (AGENTS.md, kapitola 8, skill `aktualni-verze`). Strážce
+  varování zatím nehlídá.
 - **Selhání** oprav, commitni a pushni znovu, pak sleduj nový commit.
   Logy čti filtrem (`skills/cteni-logu-bez-tajemstvi`).
 - Uživateli hlas výsledek CI (který workflow, `success`/`failure`), ne jen
