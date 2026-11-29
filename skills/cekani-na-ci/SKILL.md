@@ -43,6 +43,9 @@ gh run list --commit "$sha" --json workflowName,conclusion
 - Běhy se nemusí objevit hned. Workflow, který se změny netýká (filtr
   `paths`), se nespustí vůbec; repozitář bez běhů po 90 s strážce bere jako
   repozitář bez CI.
+- **Commit bez `.github/workflows/*.yml`** CI spustit nemůže. Na nic se
+  nečeká, ani strážce nečeká (stačí `git ls-tree --name-only <sha>
+  .github/workflows/`).
 - **Varování** v anotacích běhu (`gh run view <id>`, oddíl ANNOTATIONS),
   např. „Node.js 20 is deprecated“, se řeší jako selhání, i když je běh
   `success` (AGENTS.md, kapitola 8, skill `aktualni-verze`). Strážce
@@ -57,7 +60,8 @@ gh run list --commit "$sha" --json workflowName,conclusion
 Po úspěšném `git push` si zapíše repozitář a pushnutý commit (`HEAD`).
 Při konci práce se zeptá `gh run list --commit <sha>`. Konec zablokuje,
 když běh ještě běží, selhal, stav nejde zjistit (např. `gh` není
-přihlášené), nebo když se CI do 90 s od pushe nespustilo. Nový push téhož
+přihlášené), nebo když se CI do 90 s od pushe nespustilo. Commit bez
+workflow v `.github/workflows` nehlídá vůbec. Nový push téhož
 repozitáře nahradí sledovaný commit. Po třech zablokováních za sebou
 agenta pustí a uživateli zobrazí, co chybí. Sledují se jen repozitáře
 s remote na GitHubu.

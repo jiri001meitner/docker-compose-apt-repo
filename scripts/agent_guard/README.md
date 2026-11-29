@@ -84,7 +84,8 @@ GitHubu: zapíše si kořen repozitáře a `HEAD` (cestu bere z pracovního
 adresáře, `cd` a `git -C`). Při `Stop` se pro každý sledovaný commit
 zeptá `gh run list --commit <sha>` a konec zablokuje, když běh běží, selhal,
 stav nejde zjistit, nebo se CI do `settle_seconds` od pushe nespustilo.
-Hotové commity z evidence vyřadí, nový push téhož repozitáře nahradí starý.
+Commit, který nemá workflow v `.github/workflows` (`git ls-tree`), CI
+spustit nemůže, takže na něj nečeká. Hotové commity z evidence vyřadí, nový push téhož repozitáře nahradí starý.
 Push s cestou v proměnné nebo ve skriptu nevystopuje a hned to agentovi
 ohlásí.
 

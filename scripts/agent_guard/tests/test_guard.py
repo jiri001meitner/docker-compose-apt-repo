@@ -656,8 +656,21 @@ class CiAfterPushTest(GuardCase):
             FAKE_GH_STDERR="",
         )
         git(self.project, "remote", "add", "origin", "https://github.com/me/proj.git")
+        self.set_workflows(present=True)
         self.session = Session(self.project)
         self.session.read("skills/ci-skill/SKILL.md")
+
+    def set_workflows(self, *, present: bool) -> None:
+        """Commitne repozitář s workflow GitHub Actions, nebo bez něj."""
+        workflow = self.project / ".github" / "workflows" / "ci.yml"
+        if present:
+            workflow.parent.mkdir(parents=True, exist_ok=True)
+            workflow.write_text("on: push\n", encoding="utf-8")
+            git(self.project, "add", ".github")
+            git(self.project, "commit", "-qm", "workflow")
+        else:
+            git(self.project, "rm", "-q", "-r", ".github")
+            git(self.project, "commit", "-qm", "bez workflow")
 
     def set_settle(self, seconds: int) -> None:
         """Nastaví ve skillu, jak dlouho se čeká na spuštění CI."""
@@ -727,6 +740,13 @@ class CiAfterPushTest(GuardCase):
         out = self.session.stop()
         self.assertIn("ještě nespustilo", out["reason"])
         self.set_settle(0)
+        self.assertFalse(self.session.stop())
+
+    def test_no_workflows_no_wait(self) -> None:
+        """Commit bez workflow CI spustit nemůže, takže se na nic nečeká."""
+        self.set_workflows(present=False)
+        self.set_runs()
+        self.push()
         self.assertFalse(self.session.stop())
 
     def test_gh_error_blocks(self) -> None:
