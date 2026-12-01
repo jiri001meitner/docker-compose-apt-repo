@@ -34,16 +34,7 @@ metadata:
         - "**/*.go"
         - "**/*.rs"
         - "**/*.lua"
-      exclude:
-        - "**/vendor/**"
-        - "**/node_modules/**"
-        - "**/third_party/**"
-        - "**/dist/**"
-        - "**/.astro/**"
-        - "**/.venv/**"
-        - "**/__pycache__/**"
-        - "collections/**"
-        - "**/*.min.*"
+      exclude: ["**/vendor/**", "**/node_modules/**", "**/third_party/**", "**/dist/**", "**/.astro/**", "**/.venv/**", "**/__pycache__/**", "collections/**", "**/*.min.*"]
 ---
 
 # Modularita: soubor programu nejvýše 200 řádků
@@ -77,13 +68,13 @@ celý. Platí proto ve všech projektech: **soubor programu má nejvýše 200
 
 1. Najdi samostatné odpovědnosti (datové typy, načítání konfigurace,
    jednotlivé kontroly, adaptéry, I/O). Každá dostane vlastní modul.
-2. Veřejné rozhraní nech na původní cestě (vstupní bod, fasáda), díly dej
+1. Veřejné rozhraní nech na původní cestě (vstupní bod, fasáda), díly dej
    do sousedních modulů se společnou předponou nebo do podadresáře.
-3. Testy rozděl stejně: sdílené pomůcky do vlastního modulu, testovací
+1. Testy rozděl stejně: sdílené pomůcky do vlastního modulu, testovací
    třídy podle oblasti do souborů `test_<oblast>.py`.
-4. Dlouhý text (nápověda, manuál) patří do dokumentace nebo datového
+1. Dlouhý text (nápověda, manuál) patří do dokumentace nebo datového
    souboru, ne do programu.
-5. Po rozdělení spusť lintery a testy projektu. Chování se nemění.
+1. Po rozdělení spusť lintery a testy projektu. Chování se nemění.
 
 ## Výjimky schvaluje jen uživatel
 
