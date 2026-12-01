@@ -10,7 +10,7 @@ import json
 import unittest
 
 import yaml
-from guard_module import REPO, guard, guard_agents
+from guard_module import REPO, guard_agents, guard_config, guard_frontmatter
 
 # Limity délky, které kontroluje validátor skills-ref.
 NAME_MAX = 64
@@ -24,7 +24,7 @@ class RepoSkillsTest(unittest.TestCase):
 
     def test_repo_skills_load(self) -> None:
         """Každý skill repozitáře má platný blok guard a shodné jméno."""
-        names = {s.name for s in guard.load_skills(REPO)}
+        names = {s.name for s in guard_config.load_skills(REPO)}
         expected = {p.parent.name for p in REPO.glob("skills/*/SKILL.md")}
         self.assertEqual(names, expected)
 
@@ -43,7 +43,7 @@ class RepoSkillsTest(unittest.TestCase):
             with self.subTest(skill=str(skill_md)):
                 text = skill_md.read_text(encoding="utf-8")
                 data = yaml.safe_load(text[4 : text.find("\n---", 4)])
-                self.assertLessEqual(set(data), guard.FRONTMATTER_FIELDS)
+                self.assertLessEqual(set(data), guard_frontmatter.FRONTMATTER_FIELDS)
                 self.assertIn("guard", data["metadata"])
                 self.assertLessEqual(len(data["name"]), NAME_MAX)
                 self.assertLessEqual(len(data["description"]), DESCRIPTION_MAX)
