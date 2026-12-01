@@ -746,7 +746,9 @@ class CiAfterPushTest(GuardCase):
         """Commit bez workflow CI spustit nemůže, takže se na nic nečeká."""
         self.set_workflows(present=False)
         self.set_runs()
-        self.push()
+        _, post = self.session.bash("git push origin main")
+        self.assertEqual(post.get("decision"), "block")
+        self.assertIn("CI se nespustí. Na nic nečekej", post["reason"])
         self.assertFalse(self.session.stop())
 
     def test_gh_error_blocks(self) -> None:

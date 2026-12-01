@@ -33,8 +33,13 @@ postup a strážce (`scripts/agent_guard`) ho vynucuje.
 
 ## 3. Po pushi
 
+Nejdřív zjisti, jestli repozitář CI vůbec má. Strážce to ohlásí hned ve
+výsledku pushe („… nemá v commitu … žádný workflow …, CI se nespustí“);
+pak oddíl 3 končí a uživateli hlas „repozitář nemá CI“.
+
 ```bash
 sha=$(git rev-parse HEAD)
+git ls-tree --name-only "$sha" .github/workflows/   # prázdné = bez CI, nečekej
 gh run list --commit "$sha"                    # běhy se objeví do pár desítek sekund
 gh run watch <id> --exit-status                # každý běh do konce
 gh run list --commit "$sha" --json workflowName,conclusion
@@ -43,9 +48,6 @@ gh run list --commit "$sha" --json workflowName,conclusion
 - Běhy se nemusí objevit hned. Workflow, který se změny netýká (filtr
   `paths`), se nespustí vůbec; repozitář bez běhů po 90 s strážce bere jako
   repozitář bez CI.
-- **Commit bez `.github/workflows/*.yml`** CI spustit nemůže. Na nic se
-  nečeká, ani strážce nečeká (stačí `git ls-tree --name-only <sha>
-  .github/workflows/`).
 - **Varování** v anotacích běhu (`gh run view <id>`, oddíl ANNOTATIONS),
   např. „Node.js 20 is deprecated“, se řeší jako selhání, i když je běh
   `success` (AGENTS.md, kapitola 8, skill `aktualni-verze`). Strážce

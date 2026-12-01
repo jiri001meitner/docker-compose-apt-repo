@@ -39,6 +39,7 @@ from guard_git import (
     file_text,
     git_output,
     has_github_remote,
+    has_workflows,
     outgoing_targets,
     outgoing_texts,
     publishes,
@@ -653,6 +654,7 @@ class Guard:
             return ""
         pushes = self.state.setdefault("pushes", {}).setdefault(self.agent, {})
         found = False
+        notes = []
         for directory in effective_dirs(command, cwd):
             top = git_output(directory, "rev-parse", "--show-toplevel")
             head = git_output(directory, "rev-parse", "HEAD")
@@ -661,9 +663,17 @@ class Guard:
             found = True
             if not has_github_remote(directory):
                 continue
-            pushes[top.strip()] = {"sha": head.strip(), "time": time.time()}
+            top, head = top.strip(), head.strip()
+            if has_workflows(Path(top), head) is False:
+                notes.append(
+                    f"Repozitář {top} nemá v commitu {head[:7]} žádný workflow "
+                    f"v .github/workflows, CI se nespustí. Na nic nečekej a uživateli "
+                    f"ohlas, že repozitář CI nemá."
+                )
+                continue
+            pushes[top] = {"sha": head, "time": time.time()}
         if found:
-            return ""
+            return " ".join(notes)
         return (
             "Strážce nepozná, do kterého repozitáře push šel (cesta v proměnné nebo "
             "ve skriptu), a CI za tebe nepohlídá. Počkej na výsledek CI každého "

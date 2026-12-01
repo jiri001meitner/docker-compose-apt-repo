@@ -18,6 +18,8 @@ Text pokynu to nezaručí. Strážce to vynutí na úrovni prostředí:
    běžné ověření `verify`).
 5. **CI po pushi.** Po `git push` nejde práci ukončit, dokud CI pushnutého
    commitu neskončí úspěchem (skill `cekani-na-ci`, klíč `ci_after_push`).
+   Nemá-li commit workflow v `.github/workflows`, strážce to agentovi ohlásí
+   hned ve výsledku pushe, aby na CI nečekal.
 
 Strážce nic nerozhoduje „podle uvážení“. Pravidla jsou v blocích
 `metadata.guard` ve frontmatteru skillů a jejich dodržení se dá otestovat.
