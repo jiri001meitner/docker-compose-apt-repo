@@ -25,6 +25,7 @@ BODY_FILES = re.compile(
     r"(?:--body-file|--file|-F\s+body=@|--field\s+body=@|\bcommit\b[^;&|\n]*?\s-F)"
     r"[=\s]*(\"[^\"]+\"|'[^']+'|[^\s;&|]+)"
 )
+NEW_MESSAGE = re.compile(r"\bcommit\b[^;&|\n]*?\s(?:-[a-zA-Z]*[mF]|--message|--file)(?=[=\s'\"]|$)")
 GITHUB_OWNER = re.compile(r"github\.com[:/]+([^/]+)/")
 GIT_PUSH = re.compile(r"\bgit\b[^;&|\n]*?\spush\b")
 
@@ -105,16 +106,28 @@ def outgoing_texts(command: str, cwd: Path) -> tuple[list[str], list[str]]:
             unresolved.append(arg)
     if GIT_OUTGOING.search(command):
         for directory in effective_dirs(command, cwd):
-            texts += pending_commit_messages(directory, amend="--amend" in command)
+            texts += pending_commit_messages(directory, amend_mode(command))
     return texts, unresolved
 
 
-def pending_commit_messages(directory: Path, amend: bool) -> list[str]:
-    """Zprávy commitů, které ještě nejsou na žádném vzdáleném repozitáři."""
-    args = (
-        ["log", "-1", "--format=%B%x00", "HEAD"]
-        if amend
-        else ["log", "--format=%B%x00", "HEAD", "--not", "--remotes"]
-    )
+def amend_mode(command: str) -> str:
+    """`keep`: amend převezme zprávu HEAD; `replace`: dá jí novou; `""`: bez amend."""
+    if "--amend" not in command:
+        return ""
+    if "--no-edit" in command or not NEW_MESSAGE.search(command):
+        return "keep"
+    return "replace"
+
+
+def pending_commit_messages(directory: Path, amend: str) -> list[str]:
+    """Zprávy commitů, které ještě nejsou na žádném vzdáleném repozitáři.
+
+    Amend s novou zprávou nahrazuje HEAD, jeho stará zpráva se neodešle.
+    """
+    if amend == "keep":
+        args = ["log", "-1", "--format=%B%x00", "HEAD"]
+    else:
+        tip = "HEAD^" if amend == "replace" else "HEAD"
+        args = ["log", "--format=%B%x00", tip, "--not", "--remotes"]
     out = git_output(directory, *args) or ""
     return [m for m in out.split("\0") if m.strip()]

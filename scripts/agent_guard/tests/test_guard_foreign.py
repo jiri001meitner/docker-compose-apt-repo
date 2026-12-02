@@ -48,6 +48,22 @@ class ForeignRepoTest(GuardCase):
         pre, _ = session.bash("git push fork main", cwd=repo, run=False)
         self.assertEqual(decision(pre), "ask")
 
+    def test_foreign_amend_checks_only_message_sent(self) -> None:
+        """Amend s novou zprávou smí odstranit zakázaný text ze zprávy HEAD."""
+        repo = foreign_repo(self.tmp, "upstream")
+        session = Session(self.project)
+        session.read("skills/foreign-skill/SKILL.md")
+        git(repo, "commit", "--allow-empty", "-qm", "x\n\nCo-Authored-By: Claude <a@b>")
+        for keep in ("--amend", "--amend --no-edit", "--amend --no-edit -m y"):
+            pre, _ = session.bash(f"git -C {repo} commit {keep}", run=False)
+            self.assert_denied(pre)
+        pre, _ = session.bash(f"git -C {repo} commit --amend -qm x", run=False)
+        self.assertEqual(decision(pre), "allow")
+        message = self.tmp / "msg.txt"
+        message.write_text("x\n", encoding="utf-8")
+        pre, _ = session.bash(f"git -C {repo} commit --amend -F {message}", run=False)
+        self.assertEqual(decision(pre), "allow")
+
     def test_foreign_pr_body_file(self) -> None:
         """Tělo PR ze souboru se kontroluje; proměnná v cestě se odmítne."""
         session = Session(self.project)
