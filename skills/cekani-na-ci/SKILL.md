@@ -52,6 +52,10 @@ gh run list --commit "$sha" --json workflowName,conclusion
   např. „Node.js 20 is deprecated“, se řeší jako selhání, i když je běh
   `success` (AGENTS.md, kapitola 8, skill `aktualni-verze`). Strážce
   varování zatím nehlídá.
+- **`action_required`** u pushe do cizího repozitáře není selhání: běh čeká,
+  až ho schválí správce (první příspěvek z forku). Neopravuj nic a nepushuj
+  znovu; uživateli ohlas, že CI čeká na schválení, a výsledek zkontroluj,
+  až proběhne (skill `prispivani-do-cizich-projektu`, oddíl 3, bod 3).
 - **Selhání** oprav, commitni a pushni znovu, pak sleduj nový commit.
   Logy čti filtrem (`skills/cteni-logu-bez-tajemstvi`).
 - Uživateli hlas výsledek CI (který workflow, `success`/`failure`), ne jen
@@ -62,7 +66,8 @@ gh run list --commit "$sha" --json workflowName,conclusion
 Po úspěšném `git push` si zapíše repozitář a pushnutý commit (`HEAD`).
 Při konci práce se zeptá `gh run list --commit <sha>`. Konec zablokuje,
 když běh ještě běží, selhal, stav nejde zjistit (např. `gh` není
-přihlášené), nebo když se CI do 90 s od pushe nespustilo. Commit bez
+přihlášené), nebo když se CI do 90 s od pushe nespustilo. Běh ve stavu
+`action_required` (čeká na schválení správcem) konec neblokuje. Commit bez
 workflow v `.github/workflows` nehlídá vůbec. Nový push téhož
 repozitáře nahradí sledovaný commit. Po třech zablokováních za sebou
 agenta pustí a uživateli zobrazí, co chybí. Sledují se jen repozitáře

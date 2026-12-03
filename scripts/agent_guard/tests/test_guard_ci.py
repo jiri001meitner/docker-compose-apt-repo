@@ -122,6 +122,17 @@ class CiAfterPushTest(GuardCase):
         self.assertIn("selhalo", out["systemMessage"])
         self.assertFalse(self.session.stop())
 
+    def test_awaiting_approval_does_not_block(self) -> None:
+        """Běh čekající na schválení správcem konec neblokuje, skutečné selhání ano."""
+        self.set_runs(("completed", "action_required"), ("completed", "failure"))
+        self.push()
+        out = self.session.stop()
+        self.assertEqual(out.get("decision"), "block")
+        self.assertIn("selhalo: wf2 (2: failure)", out["reason"])
+        self.assertNotIn("action_required", out["reason"])
+        self.set_runs(("completed", "action_required"), ("completed", "success"))
+        self.assertFalse(self.session.stop())
+
     def test_new_push_replaces_failed(self) -> None:
         """Nový push téhož repozitáře nahradí sledovaný commit."""
         self.set_runs(("completed", "failure"))

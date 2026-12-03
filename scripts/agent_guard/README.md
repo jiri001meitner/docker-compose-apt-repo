@@ -144,8 +144,9 @@ testů shody test odmítne.
 | Codex CLI | `.codex/hooks.json` | `guard.py codex` | úpravy jdou přes `apply_patch` (cesty z patche), skilly čte shellem; exit kód příkazu není v `PostToolUse`, adaptér ho čte z konce transcriptu; `ask` Codex nepodporuje, strážce místo něj zamítne s prosbou o souhlas uživatele; projektové hooky je třeba v Codexu jednou schválit (`/hooks`), po změně souboru znovu |
 | Antigravity (`agy`) | `.agents/hooks.json` | `guard.py antigravity` | nástroje `read_file`, `edit_file`, `write_file`, `run_command` (parametr `Path`; názvy z dokumentace IDE `view_file`, `*_file_content` se přijímají také); `PostToolUse` neumí předat zprávu modelu, jádro ji odloží a předá v `PreInvocation`; exit kód příkazu `PostToolUse` nenese (`error` je prázdné i při selhání) a do transcriptu ho agy zapíše až po hooku, proto se výsledek dořeší při dalším hooku (`bash_pending`); opakovaný `Stop` pozná podle `executionNum` (`continuationActive` je vždy `false`); událost zhuštění kontextu agy nemá, takže se načtené skilly po zhuštění nevynulují |
 | Copilot CLI | `.github/hooks/agent-guard.json` | `guard.py copilot <událost>` | payload neobsahuje název události, předává ho příkaz; `preToolUse` nemá kanál pro zprávu o vnitřní chybě |
+| Orchestrátor (lokální agenti, Ollama) | `.orchestrator-hooks.json` | `guard.py orchestrator` | orchestrátor (`~/bin/orchestrator_go`) volá strážce sám před a po svých nástrojích (`read_file`, `write_file`, `edit_file`, `delete_file`, `execute_command`), `stop` na konci smyčky nástrojů a `compacted` při ořezu kontextu; `ask` neumí, zamítne; externí agenty (Claude Code, Codex, agy) orchestrátor spouští s jejich vlastními hooky |
 
-Soubory s hooky Codexu, Antigravity a Copilotu se generují z adaptérů
+Soubory s hooky Codexu, Antigravity, Copilotu a orchestrátoru se generují z adaptérů
 (`config()`); `rozvoz.py` je zapisuje a `tests/test_repo_skills.py` hlídá,
 že se v repozitáři shodují s adaptéry. Hooky volají strážce z kořene gitu
 (`git rev-parse --show-toplevel`).

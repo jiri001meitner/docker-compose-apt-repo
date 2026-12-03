@@ -20,10 +20,18 @@ from guard_agent_agy import AntigravityAdapter
 from guard_agent_claude import ClaudeAdapter
 from guard_agent_codex import CodexAdapter
 from guard_agent_copilot import CopilotAdapter
+from guard_agent_orchestrator import OrchestratorAdapter
 from guard_agent_types import Adapter
 
 ADAPTERS: dict[str, Adapter] = {
-    a.name: a for a in (ClaudeAdapter(), CodexAdapter(), AntigravityAdapter(), CopilotAdapter())
+    a.name: a
+    for a in (
+        ClaudeAdapter(),
+        CodexAdapter(),
+        AntigravityAdapter(),
+        CopilotAdapter(),
+        OrchestratorAdapter(),
+    )
 }
 
 

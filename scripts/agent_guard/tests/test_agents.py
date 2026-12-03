@@ -1,8 +1,9 @@
 """Testy adaptérů agentů (scripts/agent_guard/guard_agents.py).
 
 Stejné scénáře se posílají ve formátu každého agenta (Claude Code, Codex,
-Antigravity, Copilot CLI) a musí vést ke stejnému rozhodnutí jádra. Tím se
-hlídá, že strážce funguje ve všech agentech stejně a adaptéry se nerozjedou.
+Antigravity, Copilot CLI, lokální agenti orchestrátoru) a musí vést ke
+stejnému rozhodnutí jádra. Tím se hlídá, že strážce funguje ve všech
+agentech stejně a adaptéry se nerozjedou.
 Formáty odpovídají událostem zachyceným z reálných běhů (README strážce).
 """
 
@@ -13,10 +14,17 @@ import unittest
 
 from guard_case import GuardCase
 from guard_drivers import ClaudeDriver, CodexDriver, Driver
+from guard_drivers_orchestrator import OrchestratorDriver
 from guard_drivers_other import AntigravityDriver, CopilotDriver, guard_state
 from guard_module import guard, guard_agent_codex, guard_agents, guard_session
 
-DRIVERS: tuple[type[Driver], ...] = (ClaudeDriver, CodexDriver, AntigravityDriver, CopilotDriver)
+DRIVERS: tuple[type[Driver], ...] = (
+    ClaudeDriver,
+    CodexDriver,
+    AntigravityDriver,
+    CopilotDriver,
+    OrchestratorDriver,
+)
 
 
 class AgentParityTest(GuardCase):

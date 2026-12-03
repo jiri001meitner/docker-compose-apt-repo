@@ -12,6 +12,10 @@ from guard_git import git_output, run_tool
 
 # Stav běhů CI, který se počítá za úspěch (gh run list, pole conclusion).
 CI_OK = frozenset({"success", "skipped", "neutral"})
+# Běh čeká na schválení správcem cizího repozitáře (první příspěvek z forku).
+# Agent ho neschválí a oprava ani nový push na tom nic nezmění, proto
+# konec práce neblokuje; agent to ohlásí uživateli (skill cekani-na-ci).
+CI_AWAITING_APPROVAL = frozenset({"action_required"})
 CI_FIELDS = "databaseId,workflowName,status,conclusion"
 # Adresář workflow GitHub Actions v repozitáři.
 WORKFLOWS_DIR = ".github/workflows"
@@ -64,7 +68,7 @@ def describe_runs(sha: str, runs: list[dict[str, Any]]) -> str:
     if running:
         names = ", ".join(f"{r.get('workflowName')} ({r.get('databaseId')})" for r in running)
         return f"CI commitu {sha[:7]} běží: {names}; počkej: gh run watch <id> --exit-status"
-    failed = [r for r in runs if r.get("conclusion") not in CI_OK]
+    failed = [r for r in runs if r.get("conclusion") not in CI_OK | CI_AWAITING_APPROVAL]
     if failed:
         names = ", ".join(
             f"{r.get('workflowName')} ({r.get('databaseId')}: {r.get('conclusion')})"
