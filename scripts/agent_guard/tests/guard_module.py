@@ -30,6 +30,7 @@ _GUARD_DIR = Path(__file__).resolve().parents[1]
 if str(_GUARD_DIR) not in sys.path:
     sys.path.insert(0, str(_GUARD_DIR))
 guard = importlib.import_module("guard")
+guard_activity = importlib.import_module("guard_activity")
 guard_agents = importlib.import_module("guard_agents")
 guard_agent_codex = importlib.import_module("guard_agent_codex")
 guard_config = importlib.import_module("guard_config")

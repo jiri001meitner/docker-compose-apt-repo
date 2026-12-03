@@ -146,6 +146,26 @@ testů shody test odmítne.
 | Copilot CLI | `.github/hooks/agent-guard.json` | `guard.py copilot <událost>` | payload neobsahuje název události, předává ho příkaz; `preToolUse` nemá kanál pro zprávu o vnitřní chybě |
 | Orchestrátor (lokální agenti, Ollama) | `.orchestrator-hooks.json` | `guard.py orchestrator` | orchestrátor (`~/bin/orchestrator_go`) volá strážce sám před a po svých nástrojích (`read_file`, `write_file`, `edit_file`, `delete_file`, `execute_command`), `stop` na konci smyčky nástrojů a `compacted` při ořezu kontextu; `ask` neumí, zamítne; externí agenty (Claude Code, Codex, agy) orchestrátor spouští s jejich vlastními hooky |
 
+### Souběžní agenti ve stejném stromu
+
+Změny, které příkaz udělal, strážce zjistí porovnáním `git status` před ním
+a po něm. Pracuje-li ve stejném stromu souběžně jiný agent, jeho změny by se
+přičetly cizímu příkazu (a ten by pak musel ověřovat cizí práci). Každá
+session proto zapisuje okna svých akcí do sdíleného deníku
+`~/.local/state/agent-guard/activity.json` (záznamy starší 2 h se mažou)
+a změněný soubor se přičte (`guard_activity.py`):
+
+1. úpravě nástrojem (`Edit`, `apply_patch`…), která si cestu nárokovala a jejíž
+   okno obsahuje čas změny (mtime, nejdřív začátek zjišťující akce);
+2. jinak příkazu, jehož okno čas změny obsahuje: přednost mají příkazy, které
+   soubor zmiňují (cestou nebo názvem), pak nejužší okno;
+3. jinak session, která změnu zjistila (např. úprava v editoru).
+
+Cizí změny strážce ohlásí („udělala souběžně jiná session … nepřičítají se
+ti“) a ověření za ně nevyžaduje. Přesně se autor pozná jen u úprav nástrojem;
+body 2 a 3 jsou úsudek (souběžné příkazy shellu, které soubor nezmiňují,
+rozhodne šířka okna).
+
 Soubory s hooky Codexu, Antigravity, Copilotu a orchestrátoru se generují z adaptérů
 (`config()`); `rozvoz.py` je zapisuje a `tests/test_repo_skills.py` hlídá,
 že se v repozitáři shodují s adaptéry. Hooky volají strážce z kořene gitu
@@ -201,7 +221,8 @@ Každý soubor má nejvýše 200 řádků (skill `modularita`). Moduly:
 | `guard_rules.py`, `guard_frontmatter.py`, `guard_config.py` | datové typy pravidel, frontmatter, načtení `metadata.guard` |
 | `guard_paths.py`, `guard_state.py` | cesty a globy, stav sessions |
 | `guard_core.py`, `guard_session.py` | základ jádra (načtené skilly) a události session |
-| `guard_checks_*.py` | kontroly: cizí repozitáře a `isolate`, CI, `verify`, `max_lines` |
+| `guard_checks_*.py` | kontroly: cizí repozitáře a `isolate`, CI, `verify`, `max_lines`, přiřazení změn (`activity`) |
+| `guard_activity.py` | sdílený deník aktivity sessions (přiřazení změn autorovi) |
 | `guard_events.py` | normalizované události → volání jádra |
 | `guard_agent_types.py`, `guard_agent_*.py`, `guard_agents.py` | typy událostí, adaptéry agentů, jejich seznam |
 | `guard_git.py`, `guard_ci_status.py`, `guard_outgoing.py` | git a spouštění programů, stav CI, odchozí akce |
@@ -260,7 +281,8 @@ agentů (soubor s cizími hooky odmítne přepsat) a krok v `.githooks/pre-commi
 (zastaralý krok nahradí). Soubor strážce, který v linuxadm už není, v cíli
 smaže. Po změně cíle (a s `--verify` vždy) spustí v cíli testy strážce
 a jeho kontroly: `scripts/check.sh`, jinak `npm run build`; cíl bez obojího
-ohlásí. Selhání ohlásí a vrátí kód 1, takový cíl se necommituje. Po commitu
+ohlásí. Kontroly cílů běží souběžně (cíl = vlákno, nejvýše počet CPU) a výstup
+každého cíle se vypíše vcelku, až doběhne. Selhání ohlásí a vrátí kód 1, takový cíl se necommituje. Po commitu
 a pushi cíle se čeká na výsledek jeho CI (AGENTS.md, „Ověřování podle dopadu
 změny“). Změnu strážce nebo sdíleného skillu dělej v linuxadm a pak spusť
 rozvoz; kopie neupravuj samostatně. Spouštěče projektových skillů (`metadata.guard`)

@@ -49,6 +49,7 @@ def run(agent: str, raw: str, root: Path, event: str = "") -> dict[str, Any]:
         skills = load_skills(root)
         with session_state(parsed.session) as state:
             guard = Guard(root, skills, state, parsed.agent or MAIN_AGENT)
+            guard.session = f"{agent}:{parsed.session}"
             decision = apply_events(guard, adapter, parsed, Path(parsed.cwd or root))
     except (GuardConfigError, re.error, yaml.YAMLError, OSError) as exc:
         decision = Decision(user_message=f"agent-guard nefunguje, akce prošla bez kontroly: {exc}")

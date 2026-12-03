@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from guard_agent_types import Decision
+from guard_checks_activity import ActivityChecks
 from guard_checks_ci import CiChecks
 from guard_checks_foreign import ForeignChecks
 from guard_checks_size import SizeChecks
@@ -21,7 +22,7 @@ READ_VERBS = re.compile(r"\b(cat|sed|head|tail|less|bat|more)\b")
 SKILL_PATH = re.compile(r"(?:^|[\s/'\"=])skills/([^/\s'\"]+)/SKILL\.md")
 
 
-class Guard(ForeignChecks, CiChecks, VerifyChecks, SizeChecks):
+class Guard(ActivityChecks, ForeignChecks, CiChecks, VerifyChecks, SizeChecks):
     """Vyhodnocuje normalizované události jedné session."""
 
     # události před akcí ----------------------------------------------------
@@ -31,9 +32,12 @@ class Guard(ForeignChecks, CiChecks, VerifyChecks, SizeChecks):
         decision = self.check_size_edit(path, result)
         if decision.action != "allow":
             return decision
-        return self._require(
+        decision = self._require(
             self.skills_for_path(path, new_text), f"úprava {rel_to_root(path, self.root) or path}"
         )
+        if decision.action == "allow":
+            self.activity_begin(f"edit:{path}", path)
+        return decision
 
     def pre_bash(self, command: str, cwd: Path, tool_use_id: str) -> Decision:
         """Příkaz v shellu: spouštěče příkazů a akce do cizích repozitářů."""
@@ -45,7 +49,10 @@ class Guard(ForeignChecks, CiChecks, VerifyChecks, SizeChecks):
         decision = self.check_isolate(command)
         if decision.action != "allow":
             return decision
-        return self.check_foreign(command, cwd)
+        decision = self.check_foreign(command, cwd)
+        if decision.action == "allow":
+            self.activity_begin(tool_use_id, command=command)
+        return decision
 
     # události po akci ------------------------------------------------------
 
@@ -74,6 +81,7 @@ class Guard(ForeignChecks, CiChecks, VerifyChecks, SizeChecks):
 
     def post_edit(self, path: Path) -> Decision:
         """Soubor byl upraven nástrojem; zpětná vazba, je-li nad limitem délky."""
+        self.activity_end(f"edit:{path}")
         self.state["edits"][path.as_posix()] = next_seq(self.state)
         self.state["stop_blocks"] = 0
         problems = self.oversized([path])
@@ -107,16 +115,18 @@ class Guard(ForeignChecks, CiChecks, VerifyChecks, SizeChecks):
 
     def _changed_by_command(self, tool_use_id: str, seq: int) -> Decision:
         """Soubory změněné příkazem; zpětná vazba při nenačteném skillu nebo délce."""
+        since = self.activity_end(tool_use_id)
         before = self.state["snapshots"].pop(tool_use_id, None)
         if before is None:
             return Decision()
-        changed = changed_files(before, snapshot(self.root))
+        after = snapshot(self.root)
+        changed, note = self.own_changes(changed_files(before, after), after, since)
         need: list[Skill] = []
         paths = [self.root / rel for rel in changed]
         for path in paths:
             self.state["edits"][path.as_posix()] = seq
             need += [s for s in self.skills_for_path(path) if not self.has_read(s)]
-        reasons = []
+        reasons = [note] if note else []
         if need:
             reasons.append(
                 self._require(need, f"příkaz změnil {', '.join(changed)}").reason

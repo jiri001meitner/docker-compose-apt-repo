@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from guard_drivers import Driver
+from guard_module import guard_activity
 
 
 class AntigravityDriver(Driver):
@@ -144,6 +145,7 @@ class CopilotDriver(Driver):
 
 def guard_state(tmp: Path) -> dict[str, Any]:
     """Stav strážce jediné session v testu."""
-    (path,) = (tmp / "state" / "agent-guard").glob("*.json")
+    sessions = (tmp / "state" / "agent-guard").glob("*.json")
+    (path,) = [p for p in sessions if p.name != guard_activity.JOURNAL]
     state: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return state

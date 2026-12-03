@@ -30,6 +30,7 @@ def apply_event(guard: Guard, event: Event, cwd: Path) -> Decision:
         decision = guard.post_bash(event.command, event.call_id, cwd)
     elif event.kind == "bash_failed":
         guard.state["snapshots"].pop(event.call_id, None)
+        guard.activity_end(event.call_id)
     elif event.kind == "bash_pending":
         item = {"command": event.command, "call_id": event.call_id, "ref": event.ref}
         guard.state.setdefault("pending", []).append({**item, "cwd": str(cwd)})

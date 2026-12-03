@@ -7,9 +7,10 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from guard_fixtures import make_project
-from guard_module import guard, isolate_git_env, set_env, temp_dir
+from guard_module import guard, guard_activity, isolate_git_env, set_env, temp_dir
 
 
 def decision(out: dict[str, Any]) -> str:
@@ -108,6 +109,8 @@ class GuardCase(unittest.TestCase):
         isolate_git_env(self)
         self.tmp = temp_dir(self)
         set_env(self, XDG_STATE_HOME=str(self.tmp / "state"))
+        # Testy střídají sessions rychleji než rezerva na hrubé hodiny jádra.
+        self.enterContext(mock.patch.object(guard_activity, "SLACK_NS", 0))
         self.project = make_project(self.tmp / "proj")
 
     def assert_denied(self, out: dict[str, Any]) -> None:

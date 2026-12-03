@@ -26,6 +26,13 @@ class GuardBase:
     state: dict[str, Any]
     agent: str = MAIN_AGENT
     notes: list[str] = field(default_factory=list)
+    # Identita session pro sdílený deník aktivity (prázdná = deník se nevede).
+    session: str = ""
+
+    @property
+    def actor(self) -> str:
+        """Kdo jedná: session a (pod)agent v ní."""
+        return f"{self.session}/{self.agent}" if self.session else ""
 
     def _reads(self) -> dict[str, int]:
         reads: dict[str, int] = self.state["reads"].setdefault(self.agent, {})
