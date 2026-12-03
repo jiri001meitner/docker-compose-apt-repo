@@ -21,7 +21,7 @@ def apply_event(guard: Guard, event: Event, cwd: Path) -> Decision:
     elif event.kind == "pre_bash":
         decision = guard.pre_bash(event.command, cwd, event.call_id)
     elif event.kind == "post_read" and path:
-        guard.post_read(path)
+        guard.post_read(path, event.ref)
     elif event.kind == "post_skill":
         guard.post_skill(event.text)
     elif event.kind == "post_edit" and path:

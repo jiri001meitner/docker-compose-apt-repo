@@ -35,6 +35,7 @@ class Event:
     pre_write: zápis celého souboru, `text` je jeho nový obsah.
     bash_pending: příkaz doběhl, ale agent jeho výsledek zná až později
     (ref = odkaz pro `Parsed.exit_code` některého z dalších hooků).
+    post_read s `ref`: čtení zjištěné z transcriptu, jádro ho započítá jednou.
     """
 
     kind: str

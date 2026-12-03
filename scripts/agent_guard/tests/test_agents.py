@@ -118,6 +118,28 @@ class AdapterFormatTest(GuardCase):
         out = guard.run("codex", json.dumps(payload), self.project)
         self.assertIn("zhuštěn", out["hookSpecificOutput"]["additionalContext"])
 
+    def test_codex_image_view_counts_as_read(self) -> None:
+        """Obrázek z view_image (ImageView v transcriptu) splní ověření `reads`.
+
+        Hook pro view_image Codex nevolá; otevření před úpravou se nepočítá
+        ani při pozdějším hooku, kdy se transcript čte znovu.
+        """
+        driver = CodexDriver(self.project, self.tmp)
+        (self.project / "ui").mkdir()
+        (self.project / "ui" / "i.html").write_text("x", encoding="utf-8")
+
+        def view(name: str) -> None:
+            item = {"type": "ImageView", "id": name, "path": f"file:///tmp/shots/{name}.png"}
+            record = {"type": "event_msg", "payload": {"type": "item_completed", "item": item}}
+            with driver.transcript.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record) + "\n")
+
+        view("before")
+        driver.edit("ui/i.html", "y")
+        self.assertTrue(driver.stop_blocked(driver.stop()))
+        view("after")
+        self.assertFalse(driver.stop_blocked(driver.stop()))
+
     def test_antigravity_allows_by_default(self) -> None:
         """PreToolUse i Stop v Antigravity vždy vrací povinné pole decision."""
         driver = AntigravityDriver(self.project, self.tmp)

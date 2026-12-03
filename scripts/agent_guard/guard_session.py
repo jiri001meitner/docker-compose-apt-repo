@@ -49,8 +49,14 @@ class Guard(ForeignChecks, CiChecks, VerifyChecks, SizeChecks):
 
     # události po akci ------------------------------------------------------
 
-    def post_read(self, path: Path) -> None:
-        """Agent přečetl soubor."""
+    def post_read(self, path: Path, ref: str = "") -> None:
+        """Agent přečetl soubor; čtení s `ref` se započítá jen jednou."""
+        if ref:
+            seen: list[str] = self.state.setdefault("seen_reads", [])
+            if ref in seen:
+                return
+            seen.append(ref)
+            del seen[:-500]
         seq = next_seq(self.state)
         name = skill_md_name(path, self.root)
         if name and any(s.name == name for s in self.skills):

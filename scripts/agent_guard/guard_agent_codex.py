@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from guard_agent_types import (
     STOP_TIMEOUT,
@@ -53,6 +54,32 @@ def codex_exit_code(transcript: str, call_id: str) -> int | None:
     return None
 
 
+def codex_image_views(transcript: str) -> list[Event]:
+    """Obrázky otevřené nástrojem view_image jako čtení souboru.
+
+    Hook pro view_image Codex nevolá (ani uvnitř `exec` v code mode), v
+    transcriptu ale zůstane položka `ImageView` s cestou `file://…`. Čte se
+    při každém hooku; `ref` (id položky) zajistí, že jádro každé otevření
+    započítá jen jednou, a ne znovu s novějším pořadím.
+    """
+    events: list[Event] = []
+    for line in transcript_tail(transcript):
+        if '"ImageView"' not in line:
+            continue
+        try:
+            item = json.loads(line).get("payload", {}).get("item", {})
+        except (json.JSONDecodeError, AttributeError):
+            continue
+        if not isinstance(item, dict) or item.get("type") != "ImageView":
+            continue
+        path, ref = str(item.get("path") or ""), str(item.get("id") or "")
+        if path.startswith("file://"):
+            path = unquote(urlparse(path).path)
+        if path and ref:
+            events.append(Event("post_read", path=path, ref=ref))
+    return events
+
+
 class CodexAdapter:
     """Codex CLI (hooky v `.codex/hooks.json`, formát podobný Claude Code)."""
 
@@ -74,20 +101,21 @@ class CodexAdapter:
         }
 
     def parse(self, payload: dict[str, Any], event: str) -> Parsed:
-        """Bash a apply_patch; čtení skillů jde přes shell (cat, sed)."""
+        """Bash a apply_patch; čtení skillů jde přes shell, obrázků přes view_image."""
         event = str(payload.get("hook_event_name") or event)
         tool = str(payload.get("tool_name", ""))
         tool_input = as_dict(payload.get("tool_input"))
         command = str(tool_input.get("command", ""))
         call_id = str(payload.get("tool_use_id", ""))
-        events: list[Event] = []
+        transcript = str(payload.get("transcript_path") or "")
+        events: list[Event] = codex_image_views(transcript) if transcript else []
         if tool == "apply_patch" and event in ("PreToolUse", "PostToolUse"):
             kind = "pre_edit" if event == "PreToolUse" else "post_edit"
             events += [Event(kind, path=p, text=t) for p, t in patch_files(command)]
         elif tool == "Bash" and event == "PreToolUse":
             events.append(Event("pre_bash", command=command, call_id=call_id))
         elif tool == "Bash" and event == "PostToolUse":
-            code = codex_exit_code(str(payload.get("transcript_path") or ""), call_id)
+            code = codex_exit_code(transcript, call_id)
             kind = "bash_failed" if code not in (0, None) else "post_bash"
             events.append(Event(kind, command=command, call_id=call_id))
         elif lifecycle := lifecycle_event(event, payload):
