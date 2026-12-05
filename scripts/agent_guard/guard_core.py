@@ -12,6 +12,7 @@ from typing import Any
 
 from guard_agent_types import Decision
 from guard_paths import SKILL_DIR, path_rule_matches, real_rel, required_path
+from guard_revision import revision_due
 from guard_rules import Skill
 
 MAIN_AGENT = "main"
@@ -54,7 +55,7 @@ class GuardBase:
     def _require(self, skills: list[Skill], trigger: str) -> Decision:
         missing = [s for s in dict.fromkeys(skills) if not self.has_read(s)]
         if not missing:
-            return Decision()
+            return self._revision(skills, trigger)
         lines = []
         for skill in missing:
             if skill.name not in self._reads():
@@ -73,6 +74,23 @@ class GuardBase:
                 "Načti celý SKILL.md (nativně jako skill, nástrojem pro čtení souboru nebo "
                 "cat) i uvedené soubory, postupuj podle nich a akci zopakuj."
             ),
+        )
+
+    def _revision(self, skills: list[Skill], trigger: str) -> Decision:
+        lines = []
+        for skill in dict.fromkeys(skills):
+            for rule in skill.revision:
+                due = revision_due(rule, self.root)
+                if due:
+                    lines.append(f"- skill {skill.name}: {due}. {rule.message}".rstrip())
+        if not lines:
+            return Decision()
+        return Decision(
+            "deny",
+            f"Pravidla, na kterých akce stojí, čekají na revizi. Spouštěč: {trigger}\n"
+            + "\n".join(lines)
+            + "\nNejdřív proveď revizi podle uvedeného postupu (posune datum), "
+            "nebo nech uživatele lhůtu odložit; pak akci zopakuj.",
         )
 
     def skills_for_path(self, path: Path, extra_text: str = "") -> list[Skill]:

@@ -79,6 +79,17 @@ class SizeRule:
 
 
 @dataclass(frozen=True)
+class RevisionRule:
+    """Pravidla v souboru `file` mají lhůtu revize: datum ISO 8601 v první
+    skupině regexu `pattern`. Po jejím uplynutí strážce akce pod skillem
+    zamítne a ukáže `message` (postup revize)."""
+
+    file: str
+    pattern: re.Pattern[str]
+    message: str
+
+
+@dataclass(frozen=True)
 class Policies:
     """Pravidla, která neplatí jen pro spouštěče skillu, ale pro celý projekt."""
 
@@ -96,6 +107,7 @@ class GuardRules:
     commands: tuple[re.Pattern[str], ...] = ()
     verify: tuple[VerifyRule, ...] = ()
     requires: tuple[str, ...] = ()
+    revision: tuple[RevisionRule, ...] = ()
     policies: Policies = Policies()
 
 
@@ -136,6 +148,11 @@ class Skill:
     def requires(self) -> tuple[str, ...]:
         """Soubory, které je nutné přečíst spolu se skillem."""
         return self.rules.requires
+
+    @property
+    def revision(self) -> tuple[RevisionRule, ...]:
+        """Lhůty revize pravidel, na kterých skill stojí."""
+        return self.rules.revision
 
     @property
     def ci(self) -> CiRule | None:

@@ -16,6 +16,7 @@ from guard_rules import (
     IsolateRule,
     PathRule,
     Policies,
+    RevisionRule,
     SizeRule,
     Skill,
     VerifyRule,
@@ -30,6 +31,7 @@ GUARD_KEYS = {
     "requires",
     "ci_after_push",
     "max_lines",
+    "revision",
 }
 
 
@@ -112,6 +114,18 @@ def _size(raw: Any, where: str) -> SizeRule | None:
     )
 
 
+def _revision(raw: Any, where: str) -> tuple[RevisionRule, ...]:
+    rules = []
+    for item in [raw] if isinstance(raw, dict) else raw or []:
+        if not isinstance(item, dict) or not item.get("file") or not item.get("pattern"):
+            raise GuardConfigError(f"{where}: revision potřebuje file a pattern")
+        pattern = re.compile(str(item["pattern"]))
+        if pattern.groups < 1:
+            raise GuardConfigError(f"{where}: revision.pattern musí zachytit datum skupinou")
+        rules.append(RevisionRule(str(item["file"]), pattern, str(item.get("message", ""))))
+    return tuple(rules)
+
+
 def skill_from_frontmatter(name: str, data: dict[str, Any], where: str) -> Skill:
     """Sestaví Skill z frontmatteru; blok `guard` je povinný (i prázdný)."""
     if "guard" not in data:
@@ -130,6 +144,7 @@ def skill_from_frontmatter(name: str, data: dict[str, Any], where: str) -> Skill
             commands=_regexes(guard.get("commands")),
             verify=_verify(name, guard.get("verify"), where),
             requires=tuple(str(r) for r in guard.get("requires") or []),
+            revision=_revision(guard.get("revision"), where),
             policies=Policies(
                 foreign=_foreign(guard.get("foreign_repos")),
                 isolate=_isolate(guard.get("isolate"), where),
@@ -150,8 +165,10 @@ def load_skills(root: Path) -> list[Skill]:
         if data.get("name") != name:
             raise GuardConfigError(f"{where}: name se neshoduje s adresářem")
         skill = skill_from_frontmatter(name, data, where)
-        for raw in skill.requires:
+        files = [("requires", raw) for raw in skill.requires]
+        files += [("revision", rule.file) for rule in skill.revision]
+        for key, raw in files:
             if not Path(required_path(raw, root)).is_file():
-                raise GuardConfigError(f"{where}: requires {raw} neexistuje")
+                raise GuardConfigError(f"{where}: {key} {raw} neexistuje")
         skills.append(skill)
     return skills

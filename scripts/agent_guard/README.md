@@ -73,6 +73,10 @@ metadata:
       exclude: ["**/vendor/**"]                # převzaté cizí soubory
       exceptions: "modularita-vyjimky.txt"     # výjimky zapisuje jen uživatel
       message: "navrhni výjimku uživateli"
+    revision:                    # lhůty revize pravidel (mapa, nebo seznam map)
+      - file: "~/weby/knowledge/standardy/INDEX.md"
+        pattern: 'Revize nejpozději: (\d{4}-\d{2}-\d{2})'   # skupina = datum
+        message: "postup revize"
     isolate:                     # náročný příkaz jen přes obal s limity
       commands: ['(?:^|[;&|(]\s*)magick\b']   # regexy na příkaz
       wrapper: 'skills/izolovane-testy/scripts/izolovane\.sh'   # musí být v příkazu
@@ -85,6 +89,13 @@ i každý uvedený soubor (nástrojem Read nebo `cat`/`sed`/`head`, i přes
 symlink). Slouží pro závazná pravidla, která leží mimo skill, např. sdílené
 standardy webů v `knowledge/weby/standardy/`. Neexistující soubor je chyba
 konfigurace.
+
+`revision` (jedna lhůta nebo seznam) zastaví akce pod skillem, když datum zachycené regexem
+`pattern` v souboru `file` už uplynulo (nebo chybí či je neplatné), a ukáže
+`message` s postupem revize. Kontroluje se až po načtení skillu a povinných
+souborů. Slouží pro pravidla, která popisují měnící se stav světa (např.
+podporu funkcí v prohlížečích, skill `revize-standardu-webu`).
+Neexistující soubor je chyba konfigurace.
 
 `isolate` zamítne příkaz, který odpovídá `commands` a neobsahuje `wrapper`,
 i když agent skill načetl. Slouží k vynucení limitů u příkazů, které mohou
