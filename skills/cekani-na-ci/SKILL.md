@@ -56,6 +56,10 @@ gh run list --commit "$sha" --json workflowName,conclusion
   až ho schválí správce (první příspěvek z forku). Neopravuj nic a nepushuj
   znovu; uživateli ohlas, že CI čeká na schválení, a výsledek zkontroluj,
   až proběhne (skill `prispivani-do-cizich-projektu`, oddíl 3, bod 3).
+- **Workflow rozbitý v repozitáři** (stejný závěr i u posledních nejméně
+  5 dokončených běhů jiných commitů, např. upstream „Auto approve Dependabot
+  PRs“ se `startup_failure` u každého PR) není selhání tvého commitu: oprava
+  ani push nic nezmění. Strážce ho neblokuje; uživateli ho ohlas jako fakt.
 - **Selhání** oprav, commitni a pushni znovu, pak sleduj nový commit.
   Logy čti filtrem (`skills/cteni-logu-bez-tajemstvi`).
 - Uživateli hlas výsledek CI (který workflow, `success`/`failure`), ne jen
@@ -67,7 +71,8 @@ Po úspěšném `git push` si zapíše repozitář a pushnutý commit (`HEAD`).
 Při konci práce se zeptá `gh run list --commit <sha>`. Konec zablokuje,
 když běh ještě běží, selhal, stav nejde zjistit (např. `gh` není
 přihlášené), nebo když se CI do 90 s od pushe nespustilo. Běh ve stavu
-`action_required` (čeká na schválení správcem) konec neblokuje. Commit bez
+`action_required` (čeká na schválení správcem) ani workflow, který stejně
+selhává i u jiných commitů (`gh run list --workflow <id>`), konec neblokuje. Commit bez
 workflow v `.github/workflows` nehlídá vůbec. Nový push téhož
 repozitáře nahradí sledovaný commit. Po třech zablokováních za sebou
 agenta pustí a uživateli zobrazí, co chybí. Sledují se jen repozitáře
