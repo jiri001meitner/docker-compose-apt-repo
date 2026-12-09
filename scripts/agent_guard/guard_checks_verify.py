@@ -10,6 +10,8 @@ from guard_git import rel_to_root
 from guard_paths import path_rule_matches
 from guard_rules import VerifyRule
 
+SHOW_FILES = 3  # kolik upravených souborů hláška vyjmenuje
+
 
 class VerifyChecks(GuardBase):
     """Proběhlo po posledních úpravách předepsané ověření?"""
@@ -30,18 +32,30 @@ class VerifyChecks(GuardBase):
         ]
         return max([done, *reads])
 
+    def _matches(self, rule: VerifyRule, path: Path) -> bool:
+        return any(path_rule_matches(r, path, self.root) for r in rule.paths)
+
     def unverified(self) -> list[str]:
-        """Seznam nesplněných ověření."""
+        """Seznam nesplněných ověření.
+
+        Uvádí jen soubory upravené po posledním ověření a nejvýš SHOW_FILES z nich: hláška jde
+        do kontextu agenta při každém zablokování, dlouhý seznam tam jen pálí tokeny.
+        """
         result = []
         for skill in self.skills:
             for rule in skill.verify:
-                edited = [
-                    (Path(p), s)
-                    for p, s in self.state["edits"].items()
-                    if any(path_rule_matches(r, Path(p), self.root) for r in rule.paths)
-                ]
-                if not edited or self._last_done(rule) >= max(s for _, s in edited):
+                last = self._last_done(rule)
+                edited = sorted(
+                    {
+                        rel_to_root(Path(p), self.root) or p
+                        for p, s in self.state["edits"].items()
+                        if s > last and self._matches(rule, Path(p))
+                    }
+                )
+                if not edited:
                     continue
-                files = ", ".join(sorted({rel_to_root(p, self.root) or str(p) for p, _ in edited}))
+                files = ", ".join(edited[:SHOW_FILES])
+                if len(edited) > SHOW_FILES:
+                    files += f" a {len(edited) - SHOW_FILES} dalších"
                 result.append(f"- {skill.rel_path}: {rule.message} (upraveno: {files})")
         return result

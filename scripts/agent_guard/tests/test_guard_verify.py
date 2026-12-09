@@ -27,6 +27,18 @@ class VerifyTest(GuardCase):
         session.edit("conf/a.conf")
         self.assertEqual(session.stop().get("decision"), "block")
 
+    def test_message_names_only_files_since_last_verification(self) -> None:
+        """Hláška uvádí jen soubory upravené po posledním ověření, nejvýš tři a počet ostatních."""
+        session = Session(self.project)
+        session.read("skills/edit-skill/SKILL.md")
+        session.edit("conf/old.conf")
+        session.bash("true check_conf.sh")
+        for name in ("a", "b", "c", "d", "e"):
+            session.edit(f"conf/{name}.conf")
+        text = session.stop()["reason"]
+        self.assertNotIn("old.conf", text)
+        self.assertIn("conf/a.conf, conf/b.conf, conf/c.conf a 2 dalších", text)
+
     def test_failed_verification_does_not_count(self) -> None:
         """Neúspěšný příkaz (PostToolUseFailure) se za ověření nepočítá."""
         session = Session(self.project)

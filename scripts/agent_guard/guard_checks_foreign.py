@@ -6,6 +6,7 @@ from pathlib import Path
 
 from guard_agent_types import Decision
 from guard_core import GuardBase
+from guard_heredoc import without_data_heredocs
 from guard_outgoing import outgoing_targets, outgoing_texts, publishes
 from guard_rules import Skill
 
@@ -15,6 +16,7 @@ class ForeignChecks(GuardBase):
 
     def check_isolate(self, command: str) -> Decision:
         """Náročný příkaz musí běžet přes obal s limity (pravidlo `isolate`)."""
+        command = without_data_heredocs(command)
         for skill in self.skills:
             rule = skill.isolate
             if (
