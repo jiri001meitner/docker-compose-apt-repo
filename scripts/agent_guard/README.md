@@ -274,6 +274,7 @@ scripts/agent_guard/rozvoz.py --check   # jen rozdíly, kód 1 při rozdílu
 scripts/agent_guard/rozvoz.py           # srovná všechny cíle
 scripts/agent_guard/rozvoz.py --only ~/docker/novy   # jen jeden projekt
 scripts/agent_guard/rozvoz.py --verify  # kontroly ve všech cílech i bez rozdílů
+scripts/agent_guard/rozvoz.py --cele    # navíc celé kontroly cílů (check.sh), jen na pokyn uživatele
 ```
 
 Kromě rozdílů vypíše, co projektu chybí ze základu podle skillu
@@ -286,13 +287,17 @@ souborů je věc projektu; doplní ho agent podle skillu.
 
 Skript zkopíruje strážce a soubory označené „shodný všude“, sdílené skilly
 (`aktualni-verze`, `cekani-na-ci` a `modularita` do všech cílů, `web-*` do webových)
-a jejich řádky v `skills/INDEX.md`, zajistí symlinky skillů, hooky
+a jejich řádky v `skills/INDEX.md`, sdílené nástroje podle pole `nastroje`
+v `projekty.toml` (`SHARED_TOOLS` v `rozvoz_sync.py`, např. `akademicke_prace`
+do PRAVO; jen kód a testy, skill projektu zůstává), zajistí symlinky skillů, hooky
 v `.claude/settings.json` (cizí hooky zachová), soubory s hooky ostatních
 agentů (soubor s cizími hooky odmítne přepsat) a krok v `.githooks/pre-commit`
 (zastaralý krok nahradí). Soubor strážce, který v linuxadm už není, v cíli
-smaže. Po změně cíle (a s `--verify` vždy) spustí v cíli testy strážce
-a jeho kontroly: `scripts/check.sh`, jinak `npm run build`; cíl bez obojího
-ohlásí. Kontroly cílů běží souběžně (cíl = vlákno, nejvýše počet CPU) a výstup
+smaže. Po změně cíle (a s `--verify` vždy) testuje v cíli jen rozvezené
+soubory: testy strážce a testy sdílených skriptů skillů
+(`skills/*/scripts/tests`). Celé kontroly cíle (`scripts/check.sh`, jinak
+`npm run build`; u webů úplné ověření s prohlížeči a čtečkou) spustí jen
+s `--cele`, a to jen na výslovný pokyn uživatele; cíl bez nich ohlásí. Kontroly cílů běží souběžně (cíl = vlákno, nejvýše počet CPU) a výstup
 každého cíle se vypíše vcelku, až doběhne. Selhání ohlásí a vrátí kód 1, takový cíl se necommituje. Po commitu
 a pushi cíle se čeká na výsledek jeho CI (AGENTS.md, „Ověřování podle dopadu
 změny“). Změnu strážce nebo sdíleného skillu dělej v linuxadm a pak spusť
