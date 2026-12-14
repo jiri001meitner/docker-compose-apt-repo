@@ -60,12 +60,12 @@ class CiCase(GuardCase):
         self.session = Session(self.project)
         self.session.read("skills/ci-skill/SKILL.md")
 
-    def set_workflows(self, *, present: bool) -> None:
-        """Commitne repozitář s workflow GitHub Actions, nebo bez něj."""
+    def set_workflows(self, *, present: bool, trigger: str = "push") -> None:
+        """Commitne repozitář s workflow GitHub Actions (spouštěč `on`), nebo bez něj."""
         workflow = self.project / ".github" / "workflows" / "ci.yml"
         if present:
             workflow.parent.mkdir(parents=True, exist_ok=True)
-            workflow.write_text("on: push\n", encoding="utf-8")
+            workflow.write_text(f"on: {trigger}\n", encoding="utf-8")
             git(self.project, "add", ".github")
             git(self.project, "commit", "-qm", "workflow")
         else:

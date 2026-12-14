@@ -7,7 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from guard_ci_status import ci_status, has_workflows
+from guard_ci_status import ci_status
+from guard_ci_workflows import has_push_workflows
 from guard_core import GuardBase
 from guard_git import effective_dirs, git_output
 from guard_outgoing import GIT_PUSH, has_github_remote
@@ -37,11 +38,11 @@ class CiChecks(GuardBase):
             if not has_github_remote(directory):
                 continue
             top, head = top.strip(), head.strip()
-            if has_workflows(Path(top), head) is False:
+            if has_push_workflows(Path(top), head) is False:
                 notes.append(
                     f"Repozitář {top} nemá v commitu {head[:7]} žádný workflow "
-                    f"v .github/workflows, CI se nespustí. Na nic nečekej a uživateli "
-                    f"ohlas, že repozitář CI nemá."
+                    f"v .github/workflows spouštěný pushem, CI se nespustí. Na nic "
+                    f"nečekej a uživateli ohlas, že repozitář CI nemá."
                 )
                 continue
             pushes[top] = {"sha": head, "time": time.time()}

@@ -34,12 +34,14 @@ postup a strážce (`scripts/agent_guard`) ho vynucuje.
 ## 3. Po pushi
 
 Nejdřív zjisti, jestli repozitář CI vůbec má. Strážce to ohlásí hned ve
-výsledku pushe („… nemá v commitu … žádný workflow …, CI se nespustí“);
+výsledku pushe („… nemá v commitu … žádný workflow … spouštěný pushem, CI se nespustí“);
+Workflow jen s `workflow_dispatch`, `workflow_call`, `schedule` nebo
+`repository_dispatch` push nespustí, strážce na něj nečeká.
 pak oddíl 3 končí a uživateli hlas „repozitář nemá CI“.
 
 ```bash
 sha=$(git rev-parse HEAD)
-git ls-tree --name-only "$sha" .github/workflows/   # prázdné = bez CI, nečekej
+git ls-tree --name-only "$sha" .github/workflows/   # prázdné nebo jen ruční/plánované = bez CI
 gh run list --commit "$sha"                    # běhy se objeví do pár desítek sekund
 gh run watch <id> --exit-status                # každý běh do konce
 gh run list --commit "$sha" --json workflowName,conclusion

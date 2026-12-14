@@ -80,6 +80,21 @@ class CiAfterPushTest(CiCase):
         self.assertIn("CI se nespustí. Na nic nečekej", post["reason"])
         self.assertFalse(self.session.stop())
 
+    def test_manual_only_workflows_no_wait(self) -> None:
+        """Workflow jen s ručním nebo plánovaným spuštěním push nespustí."""
+        self.set_workflows(present=True, trigger="[workflow_dispatch, schedule]")
+        self.set_runs()
+        _, post = self.session.bash("git push origin main")
+        self.assertIn("spouštěný pushem, CI se nespustí", post["reason"])
+        self.assertFalse(self.session.stop())
+
+    def test_mixed_triggers_wait(self) -> None:
+        """Workflow, který má mezi spouštěči push, se dál hlídá."""
+        self.set_workflows(present=True, trigger="{push: {branches: [main]}, schedule: []}")
+        self.set_runs()
+        self.push()
+        self.assertIn("ještě nespustilo", self.session.stop()["reason"])
+
     def test_gh_error_blocks(self) -> None:
         """Nezjistitelný stav CI se nepovažuje za úspěch."""
         self.set_runs()

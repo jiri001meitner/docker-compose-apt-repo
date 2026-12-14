@@ -9,7 +9,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from guard_git import git_output, run_tool
+from guard_ci_workflows import has_push_workflows
+from guard_git import run_tool
 
 # Stav běhů CI, který se počítá za úspěch (gh run list, pole conclusion).
 CI_OK = frozenset({"success", "skipped", "neutral"})
@@ -24,14 +25,12 @@ CI_FIELDS = "databaseId,workflowName,workflowDatabaseId,status,conclusion"
 # proto konec práce neblokuje; agent to ohlásí uživateli (skill cekani-na-ci).
 BROKEN_WORKFLOW_MIN_RUNS = 5
 BROKEN_WORKFLOW_SAMPLE = 20
-# Adresář workflow GitHub Actions v repozitáři.
-WORKFLOWS_DIR = ".github/workflows"
 
 
 def ci_status(top: Path, push: dict[str, Any], settle_seconds: int) -> str:
     """Stav CI pushnutého commitu: prázdný řetězec, když je hotovo, jinak popis."""
     sha = str(push["sha"])
-    if has_workflows(top, sha) is False:
+    if has_push_workflows(top, sha) is False:
         return ""
     runs, error = fetch_ci_runs(top, sha)
     if error:
@@ -39,17 +38,6 @@ def ci_status(top: Path, push: dict[str, Any], settle_seconds: int) -> str:
     if not runs and time.time() - float(push["time"]) < settle_seconds:
         return f"CI commitu {sha[:7]} se ještě nespustilo; počkej a zkontroluj gh run list"
     return describe_runs(sha, runs, lambda run: workflow_broken_elsewhere(top, sha, run))
-
-
-def has_workflows(top: Path, sha: str) -> bool | None:
-    """Má commit workflow GitHub Actions? None, když to git nezjistí.
-
-    Bez workflow se CI spustit nemůže, takže se na něj nečeká.
-    """
-    listing = git_output(top, "ls-tree", "--name-only", sha, f"{WORKFLOWS_DIR}/")
-    if listing is None:
-        return None
-    return any(name.endswith((".yml", ".yaml")) for name in listing.splitlines())
 
 
 def fetch_ci_runs(top: Path, sha: str) -> tuple[list[dict[str, Any]], str]:
