@@ -18,9 +18,7 @@ def run_program(
     """
     if not argv or not os.path.isabs(argv[0]):
         raise ValueError(f"program must be an absolute path: {argv[:1]!r}")
-    return subprocess.run(  # noqa: S603 - absolute program, argument list, no shell
-        list(argv), capture_output=True, timeout=timeout, check=False, env=env
-    )
+    return subprocess.run(list(argv), capture_output=True, timeout=timeout, check=False, env=env)
 
 
 def check_program(

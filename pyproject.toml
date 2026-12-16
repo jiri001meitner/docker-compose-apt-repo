@@ -5,15 +5,19 @@ requires-python = ">=3.12"
 description = "Token-protected APT mirror: repo-auth (Caddy forward_auth) and aptly sync"
 
 [tool.ruff]
-line-length = 100
-target-version = "py312"
+# Společný základ pravidel (skill zakladani-repozitare v linuxadm); cílovou
+# verzi Pythonu bere ruff z requires-python.
+extend = "scripts/agent_guard/ruff_zaklad.toml"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "S", "N", "A", "SIM", "RUF", "PL"]
-
-[tool.ruff.lint.pep8-naming]
-# http.server dispatches to methods with exactly these names.
-extend-ignore-names = ["do_GET", "do_HEAD"]
+# Pravidla navíc proti základu. Bez "S" (celou sadu S vybírá základ, výběr by
+# vrátil S603) a bez N802 a N815: http.server volá handlery přesně do_GET
+# a do_HEAD (metody i atributy třídy s těmito jmény).
+extend-select = [
+    "E", "F", "W", "I", "B", "UP", "A", "SIM", "RUF", "PL",
+    "N801", "N803", "N804", "N805", "N806", "N807", "N811", "N812", "N813",
+    "N814", "N816", "N817", "N818", "N999",
+]
 
 [tool.mypy]
 strict = true

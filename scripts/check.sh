@@ -15,8 +15,6 @@ set -Eeuo pipefail
 
 readonly ALL_STEPS=(shellcheck ruff mypy pylint suppressions unit)
 # Jediná schválená výjimka z linterů (knowledge/linter-vyjimky.md).
-readonly NOQA_ALLOWED='^(\./)?(repo_common/proc\.py:[0-9]+:.*noqa: S603 |scripts/agent_guard/guard_git\.py:[0-9]+:.*noqa: S603 )'
-
 script_dir="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
 repo_root="$(dirname -- "${script_dir}")"
 readonly script_dir repo_root
@@ -71,8 +69,11 @@ step_suppressions() {
     echo "check: suppression comments are not allowed" >&2
     return 1
   fi
-  if grep -Hn 'noqa' -- "${files[@]}" | grep -vE "${NOQA_ALLOWED}"; then
-    echo "check: noqa outside the approved exceptions (knowledge/linter-vyjimky.md)" >&2
+  # Ruff sám rozpozná, co je výjimka: kód musí projít i bez všech noqa
+  # (nepoužité noqa hlásí RUF100 v kroku ruff). Text o noqa v docstringu
+  # nebo regulárním výrazu není výjimka.
+  if ! ruff check --no-cache --ignore-noqa --quiet .; then
+    echo "check: noqa is not allowed (knowledge/linter-vyjimky.md)" >&2
     return 1
   fi
 }

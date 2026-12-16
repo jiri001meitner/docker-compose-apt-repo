@@ -1,17 +1,22 @@
 # Výjimky z linterů
 
 Jediné výjimky z kontrol kódu v tomto repozitáři. Pylint žádnou nemá
-(10/10 bez `disable`). Každá další výjimka potřebuje souhlas uživatele; CI (`06_pylint.yml`)
-odmítne `noqa` kdekoli jinde (`scripts/check.sh suppressions`).
+(10/10 bez `disable`) a v kódu není žádné `noqa`. Každá další výjimka potřebuje
+souhlas uživatele; CI (`06_pylint.yml`) odmítne kód, který bez `noqa`
+neprojde (`scripts/check.sh suppressions`, `ruff check --ignore-noqa`).
+
+Ruff stojí na společném základu z linuxadm (`scripts/agent_guard/ruff_zaklad.toml`,
+skill `zakladani-repozitare`). Základ nekontroluje `S603` (spuštění procesu
+bez shellu, rozhodl uživatel), proto dřívější `noqa: S603` v `repo_common/proc.py`
+a `scripts/agent_guard/guard_git.py` odpadly. Riziko dál řeší kód:
+`repo_common/proc.py` spouští jen absolutní cestu se seznamem argumentů, bez shellu.
 
 | Kde | Pravidlo | Proč nejde opravit v kódu | Stav |
 |---|---|---|---|
-| `repo_common/proc.py`, jediné volání `subprocess.run` | ruff `S603` | Pravidlo hlásí *každé* volání `subprocess` s neliterálními argumenty (cesta ke klíči, název snapshotu) a ruff nepozná, že vstup je ověřený. Riziko, které hlídá, řeší kód: absolutní cesta programu, seznam argumentů, žádný shell. Všechna volání programů jdou přes tuto jednu funkci. | schváleno uživatelem 2026-11-17 |
-| `scripts/agent_guard/guard_git.py`, jediné volání `subprocess.run` ve funkci `run_tool` | ruff `S603` | Totéž jako u `repo_common/proc.py`: strážce skillů (kopie z linuxadm) spouští git s cestami projektu a ruff nepozná ověřený vstup. Program se hledá v `PATH` a spouští absolutní cestou, seznam argumentů, žádný shell; všechna volání strážce jdou přes tuto funkci. | schváleno uživatelem 2026-11-27 |
-| `pyproject.toml`, `pep8-naming.extend-ignore-names` | ruff `N815` pro `do_GET`, `do_HEAD` | Názvy předepisuje `http.server` (`do_<METODA>`); jiný název server nezavolá. Pylint je jako atributy třídy přijímá. | schváleno uživatelem 2026-11-17 |
+| `pyproject.toml`, `extend-select` bez `N802` a `N815` | ruff `N802`, `N815` pro `do_GET`, `do_HEAD` | Názvy předepisuje `http.server` (`do_<METODA>`); jiný název server nezavolá. Pylint je jako atributy třídy přijímá. | schváleno uživatelem 2026-11-17 (dříve `pep8-naming.extend-ignore-names`) |
 
-Ověření: `scripts/check.sh suppressions` (`git grep -nE 'noqa|type: *ignore|pylint: *disable' -- '*.py'`
-vrací jen řádky v `repo_common/proc.py` a `scripts/agent_guard/guard_git.py`).
+Ověření: `scripts/check.sh suppressions` (žádné `pylint: disable` ani
+`type: ignore`, ruff projde s `--ignore-noqa`).
 
 ## Gitleaks
 

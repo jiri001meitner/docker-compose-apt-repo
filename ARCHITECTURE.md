@@ -25,7 +25,7 @@ commands are in [README.md](README.md); rules for contributors in
 | Package | Image | Role |
 |---|---|---|
 | `repo_common/` | both | UTC timestamps, atomic writes and locks, the single program runner |
-| `repo_auth/` | `repo-auth` | `model` (export format), `auth` (pure decision), `store` (reload), `server` (HTTP on the socket), `accounts` (SQLite), `admin` (CLI), `healthcheck` |
+| `repo_auth/` | `repo-auth` | `model` (export format), `auth` (pure decision), `store` (reload), `server` (HTTP on the socket), `socket_server` (concurrency limit, deadline), `accounts` (SQLite), `admin` (CLI), `healthcheck` |
 | `repo_sync/` | `aptly` | `config` (mirrors.json), `aptly` (CLI wrapper), `gpg`, `gpgv` (apt's signature rule for aptly, `/usr/local/bin/gpgv`), `sync` (one run), `catalog` (status, index, Icinga report), `__main__` (CLI) |
 
 ## Data and state
