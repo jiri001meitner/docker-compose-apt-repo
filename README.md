@@ -182,7 +182,8 @@ internal error, 75 another run holds the lock.
    SOCKET_GID, 2750; on tmpfs `/run` via tmpfiles.d).
 1. Signing key (armored secret key) at `SIGNING_KEY_FILE`, owner SYNC_UID,
    mode 0400; `config/mirrors.json` and `config/keys/*.asc`.
-1. `docker compose --profile tools build --pull && docker compose up -d repo-auth`
+1. `docker compose --profile tools build --pull && docker compose up -d
+   repo-auth`
    (a plain `build` skips `repo-sync` and `repo-admin`, which are in the `tools`
    profile; rebuild like this to get base image updates).
 1. Caddy site block from `caddy/repo.caddy.example`: catalogue served from
