@@ -13,7 +13,7 @@ některému skillu, načti jeho `SKILL.md` dřív, než začneš měnit soubory.
 Provozní fakta hledej přes `rg <téma> knowledge/` (načti jen trefené
 soubory).
 
----
+______________________________________________________________________
 
 ## 1. Komunikace
 
@@ -50,22 +50,28 @@ soubory).
 ## 4. Povinné kontroly (lokálně i v CI)
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt  # jednou
-scripts/check.sh            # shellcheck, ruff, mypy, pylint, zákaz potlačení, unit testy
-scripts/check.sh pylint     # jen vybraný krok
+# jednou
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+# shellcheck, ruff, mypy, pylint, zákaz potlačení, unit testy
+scripts/check.sh
+# jen vybraný krok
+scripts/check.sh pylint
 ```
 
 - `scripts/check.sh` je jediný zdroj pravdy: volá ho `.githooks/pre-commit`
   (nad obsahem indexu) i workflowy v CI. Kontrolu neopisuj jinam; změnu
   kroku dělej ve skriptu.
+
 - Verze nástrojů jsou pevné v `requirements-dev.txt` a skript odmítne jiné.
   Neodpovídající verze hlásí jiné nálezy než CI.
+
 - Kód zkopírovaný z jiného projektu (`scripts/agent_guard/` z linuxadm) musí
   projít stejnými kontrolami; oprava patří do zdroje, ne do kopie.
 
 - **pylint 10/10 bez obcházení**: zakázané jsou `# pylint: disable`,
   `disable=` a zmírněné limity v konfiguraci i vyřazení souborů. Hlášení se
   řeší v kódu (refaktoring, docstring, sdílený modul).
+
 - Stejně tak bez `type: ignore` a bez nových `noqa` nebo `ignore` v ruffu.
   Jediné schválené výjimky jsou zapsané v `knowledge/linter-vyjimky.md`;
   novou smí schválit jen uživatel.
@@ -100,7 +106,7 @@ scripts/check.sh pylint     # jen vybraný krok
   `.env.example` a `.env.ci`.
 - Netriviální fakt → `knowledge/` (jeden fakt = jeden soubor + řádek
   v `knowledge/INDEX.md`). Opakovaný postup → `skills/<nazev>/SKILL.md`
-  + řádek v `skills/INDEX.md`.
+  - řádek v `skills/INDEX.md`.
 
 ## 7. Nasazení
 

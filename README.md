@@ -3,19 +3,21 @@
 A token-protected mirror of APT repositories (Caddy, Launchpad PPAs, …)
 built on [aptly](https://www.aptly.info/), served by the host Caddy.
 
-```
-client (apt, auth.conf.d) ──HTTPS──> Caddy ──forward_auth (UNIX socket)──> repo-auth
-                                        │                                      │ reads
-                                        └── file_server: aptly/public          export/clients.json
-                                                                                ▲ writes (atomic)
-repo-sync (systemd timer) ── aptly mirror/snapshot/publish ──> aptly/        repo-admin ── db/ (SQLite)
+```text
+client (apt, auth.conf.d)
+  ──HTTPS──> Caddy ──forward_auth (UNIX socket)──> repo-auth
+               │                                     │ reads
+               └── file_server: aptly/public         export/clients.json
+                                                     ▲ writes (atomic)
+                                                     repo-admin ── db/ (SQLite)
+repo-sync (systemd timer) ── aptly mirror/snapshot/publish ──> aptly/
 ```
 
-| Service      | Runs                          | Network          | Writes                    |
-|--------------|-------------------------------|------------------|---------------------------|
-| `repo-auth`  | always (`up -d`)              | none             | only its socket           |
-| `repo-admin` | on demand (`run --rm`)        | none             | `db/`, `export/`          |
-| `repo-sync`  | timer (`run --rm repo-sync`)  | `br-aptrepo`     | `aptly/`                  |
+| Service | Runs | Network | Writes |
+| -- | -- | -- | -- |
+| `repo-auth` | always (`up -d`) | none | only its socket |
+| `repo-admin` | on demand (`run --rm`) | none | `db/`, `export/` |
+| `repo-sync` | timer (`run --rm repo-sync`) | `br-aptrepo` | `aptly/` |
 
 All containers are `read_only`, drop all capabilities, `no-new-privileges`,
 run as non-root users, have memory and PID limits.
@@ -25,48 +27,53 @@ run as non-root users, have memory and PID limits.
 Caddy `forward_auth` sends every repository request to `repo-auth`. The
 answer is:
 
-| Status | When |
-|--------|------|
-| 503 | the client list was never loaded (fail closed) |
-| 401 | missing/malformed credentials, unknown login, wrong token (with `WWW-Authenticate`) |
-| 403 | valid token, but account blocked, subscription expired, method other than GET/HEAD, suspicious path (`..`, `//`, `\`, control chars, double or invalid percent-encoding) or path outside the account's scopes |
-| 200 | allowed; `X-Repo-Client` and `X-Repo-Account` are passed on for the access log |
+- 503: the client list was never loaded (fail closed)
+- 401: missing/malformed credentials, unknown login, wrong token (with
+  `WWW-Authenticate`)
+- 403: valid token, but account blocked, subscription expired, method other than
+  GET/HEAD, suspicious path (`..`, `//`, `\`, control chars, double or invalid
+  percent-encoding) or path outside the account's scopes
+- 200: allowed; `X-Repo-Client` and `X-Repo-Account` are passed on for the
+  access log
 
 Credentials are checked before anything else, so a wrong token never reveals
 whether an account exists, is blocked or expired.
 
-* **Tokens** are random 256-bit values (`repo-admin token add|rotate`) shown
+- **Tokens** are random 256-bit values (`repo-admin token add|rotate`) shown
   once. Only their SHA-256 is stored, compared in constant time.
-* **Scopes** are path prefixes = publish prefixes (`/caddy/`,
+- **Scopes** are path prefixes = publish prefixes (`/caddy/`,
   `/ppa/mozillateam/`, `/` for everything). Finer scopes make no sense:
   `pool/` is shared by the whole prefix, and prefixes may not be nested
   (`ppa` next to `ppa/x` is rejected). Scope is checked on the request path,
   so no symlink may lead across prefixes: packages are hardlinks, the only
   symlinks are aptly's `by-hash/` links to indexes of the same distribution
   (the integration test checks both).
-* **Source of truth** is SQLite in `db/`, changed only by `repo-admin`. Every
+- **Source of truth** is SQLite in `db/`, changed only by `repo-admin`. Every
   change writes `export/clients.json` atomically, under a lock, and only after
   validating it with the same parser `repo-auth` uses (an invalid state fails
   the command instead of being silently ignored).
-* **Reload** happens on the next request after the file changes, no restart.
+- **Reload** happens on the next request after the file changes, no restart.
   A broken or deleted export keeps the last good one in effect, and
   `/healthz` returns 503 (container *unhealthy*) until it is fixed. Deleting
   the file therefore does **not** close access; to shut everyone out stop
   `repo-auth` (Caddy then answers 502) or block the accounts.
-* **Robustness**: one request per connection, 5 s per read, 10 s per
+- **Robustness**: one request per connection, 5 s per read, 10 s per
   connection, at most 32 concurrent requests (then 503). The socket is 0660
   with the reverse proxy group.
-* **Logs** never contain tokens; a 401 logs the attempted login (format
+- **Logs** never contain tokens; a 401 logs the attempted login (format
   checked) for rate limiting / fail2ban.
 
 ### repo-admin
 
 ```bash
 alias dc="docker compose"
-dc run --rm -T repo-admin account add acme --name "ACME s.r.o." --email it@acme.example \
+dc run --rm -T repo-admin account add acme --name "ACME s.r.o." \
+   --email it@acme.example \
    --scope /caddy --scope /ppa/mozillateam --valid-until 2027-12-31
-dc run --rm -T repo-admin token add acme --login acme-web1 --label web1   # prints "login token" once
-dc run --rm -T repo-admin account extend acme --days 365   # from max(now, current end)
+# prints "login token" once
+dc run --rm -T repo-admin token add acme --login acme-web1 --label web1
+# from max(now, current end)
+dc run --rm -T repo-admin account extend acme --days 365
 dc run --rm -T repo-admin account block|unblock acme
 dc run --rm -T repo-admin token rotate|revoke acme-web1
 dc run --rm -T repo-admin account list ; dc run --rm -T repo-admin token list
@@ -76,8 +83,10 @@ Automation (own hosts with derived tokens) uses idempotent commands that
 print `OK` or `CHANGED`:
 
 ```bash
-dc run --rm -T repo-admin account ensure linuxadm --name "Own hosts" --scope / --unlimited
-printf '%s' '{"host-a": "<token>", "host-b": "<token>"}' | dc run --rm -T repo-admin token sync linuxadm
+dc run --rm -T repo-admin account ensure linuxadm --name "Own hosts" \
+   --scope / --unlimited
+printf '%s' '{"host-a": "<token>", "host-b": "<token>"}' \
+  | dc run --rm -T repo-admin token sync linuxadm
 ```
 
 `token sync` manages only tokens it created (label `managed`): it adds and
@@ -96,21 +105,21 @@ key must have no passphrase (it is imported with `--batch`). Decisions are
 taken from aptly's real state (`publish list -json`), the state file only
 feeds the catalogue and the report, so an interrupted run heals on the next.
 
-Runs are meant to be frequent (the linuxadm timer: every 15 minutes). A
-mirror is synced only when it is **due**: `sync_interval_hours` (default 6)
-after its last success, or at once when its last attempt failed, it never
-synced, its definition changed or its publication is missing. A healthy
-upstream is thus asked no more often than before, while a failed one is
-retried at the next run: a PPA that comes back after a Launchpad outage is
-mirrored within minutes, not hours. `sync --all` syncs every mirror now. Before
-aptly starts, the upstream's `dists/<distribution>/InRelease` is probed with
-one `HEAD` (`probe_timeout_seconds`, default 10, one deadline for all the
-host's addresses); a mirror whose upstream gives no HTTP answer is recorded as
-failed (`upstream unreachable`) without waiting for aptly's retries. A host
-that did not answer is not probed again in the same run (all PPAs share
-Launchpad), so a run during an outage takes seconds. Any HTTP answer
-counts as reachable; what is wrong with it is reported by aptly. `aptly db
-cleanup` runs only when the run synced or removed something.
+Runs are meant to be frequent (the linuxadm timer: every 15 minutes). A mirror
+is synced only when it is **due**: `sync_interval_hours` (default 6) after its
+last success, or at once when its last attempt failed, it never synced, its
+definition changed or its publication is missing. A healthy upstream is thus
+asked no more often than before, while a failed one is retried at the next run:
+a PPA that comes back after a Launchpad outage is mirrored within minutes, not
+hours. `sync --all` syncs every mirror now. Before aptly starts, the upstream's
+`dists/<distribution>/InRelease` is probed with one `HEAD`
+(`probe_timeout_seconds`, default 10, one deadline for all the host's
+addresses); a mirror whose upstream gives no HTTP answer is recorded as failed
+(`upstream unreachable`) without waiting for aptly's retries. A host that did
+not answer is not probed again in the same run (all PPAs share Launchpad), so
+a run during an outage takes seconds. Any HTTP answer counts as reachable; what
+is wrong with it is reported by aptly. `aptly db cleanup` runs only when the run
+synced or removed something.
 
 For each due mirror:
 
@@ -120,18 +129,17 @@ For each due mirror:
    by keys outside the keyring (Launchpad PPAs add their legacy key); a
    bad, expired or revoked signature, or only unknown signers, still fail
    (`repo_sync/gpgv.py`, installed as the `gpgv` aptly runs);
-2. a full snapshot `<mirror>-<UTC timestamp>-src`, and from it (`snapshot
-   merge -latest`) the snapshot `<mirror>-<UTC timestamp>` with **only the
-   newest version of each package** — older versions lack security fixes.
-   The pair lives and is dropped together (aptly needs the source). When
-   identical to the published one it is dropped, otherwise the publication
-   is switched. Indexes are published
-   with `Acquire-By-Hash`, so a client updating during the switch never
-   mixes old and new indexes;
-3. published Release files are signed with the repository key, which is
+1. a full snapshot `<mirror>-<UTC timestamp>-src`, and from it
+   (`snapshot merge -latest`) the snapshot `<mirror>-<UTC timestamp>` with
+   **only the newest version of each package** — older versions lack security
+   fixes. The pair lives and is dropped together (aptly needs the source). When
+   identical to the published one it is dropped, otherwise the publication is
+   switched. Indexes are published with `Acquire-By-Hash`, so a client updating
+   during the switch never mixes old and new indexes;
+1. published Release files are signed with the repository key, which is
    imported into a temporary `GNUPGHOME` for the run only;
-4. `keep_snapshots` newest snapshots per mirror are kept for rollback;
-5. the catalogue is written to `aptly/site/` (`index.html` in Czech and
+1. `keep_snapshots` newest snapshots per mirror are kept for rollback;
+1. the catalogue is written to `aptly/site/` (`index.html` in Czech and
    English, `status.json`, `key.asc`), separately from `aptly/public/`.
 
 Mirrors are independent: an unreachable or hanging upstream (Launchpad
@@ -157,7 +165,8 @@ in their source.
 docker compose run --rm repo-sync            # sync of due mirrors + catalogue
 docker compose run --rm repo-sync sync --all # every mirror now (manual run)
 docker compose run --rm repo-sync catalog    # catalogue only, no network
-docker compose run --rm repo-sync report     # "<status>\t<text>|<perfdata>" for Icinga
+# "<status>\t<text>|<perfdata>" for Icinga
+docker compose run --rm repo-sync report
 ```
 
 `report` is WARNING when a mirror has never synced or has not synced for
@@ -168,18 +177,18 @@ internal error, 75 another run holds the lock.
 ## Deployment
 
 1. `cp .env.example .env; chmod 600 .env`, fill in.
-2. Directories: `DATA_DIR/db` (REPO_UID, 0700), `DATA_DIR/export` (REPO_UID,
+1. Directories: `DATA_DIR/db` (REPO_UID, 0700), `DATA_DIR/export` (REPO_UID,
    0755), `DATA_DIR/aptly` (SYNC_UID, 0755), `SOCKET_DIR` (REPO_UID, group
    SOCKET_GID, 2750; on tmpfs `/run` via tmpfiles.d).
-3. Signing key (armored secret key) at `SIGNING_KEY_FILE`, owner SYNC_UID,
+1. Signing key (armored secret key) at `SIGNING_KEY_FILE`, owner SYNC_UID,
    mode 0400; `config/mirrors.json` and `config/keys/*.asc`.
-4. `docker compose --profile tools build --pull && docker compose up -d repo-auth`
-   (a plain `build` skips `repo-sync` and `repo-admin`, which are in the
-   `tools` profile; rebuild like this to get base image updates).
-5. Caddy site block from `caddy/repo.caddy.example`: catalogue served from
+1. `docker compose --profile tools build --pull && docker compose up -d repo-auth`
+   (a plain `build` skips `repo-sync` and `repo-admin`, which are in the `tools`
+   profile; rebuild like this to get base image updates).
+1. Caddy site block from `caddy/repo.caddy.example`: catalogue served from
    `aptly/site` without auth, everything else through `forward_auth` from
    `aptly/public` (no `browse`).
-6. Timer running `docker compose run --rm repo-sync` frequently (e.g. every
+1. Timer running `docker compose run --rm repo-sync` frequently (e.g. every
    15 minutes, see above); the firewall must allow outbound traffic from
    `br-aptrepo`.
 
@@ -189,12 +198,14 @@ In the linuxadm repository this is done by the Ansible role `apt_repo`.
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://repo.example.org/key.asc | sudo tee /etc/apt/keyrings/repo-mordecai.asc >/dev/null
+curl -fsSL https://repo.example.org/key.asc \
+  | sudo tee /etc/apt/keyrings/repo-mordecai.asc >/dev/null
 sudo install -m 0600 /dev/null /etc/apt/auth.conf.d/repo-mordecai.conf
-printf 'machine repo.example.org\nlogin LOGIN\npassword TOKEN\n' | sudo tee /etc/apt/auth.conf.d/repo-mordecai.conf >/dev/null
+printf 'machine repo.example.org\nlogin LOGIN\npassword TOKEN\n' \
+  | sudo tee /etc/apt/auth.conf.d/repo-mordecai.conf >/dev/null
 ```
 
-```
+```text
 # /etc/apt/sources.list.d/repo-mordecai-caddy.sources
 Types: deb
 URIs: https://repo.example.org/caddy/
@@ -212,14 +223,19 @@ how to report a vulnerability: [SECURITY.md](SECURITY.md). Operational facts
 are in `knowledge/`, step-by-step procedures in `skills/`.
 
 ```bash
-git config core.hooksPath .githooks       # once per clone: refuses secrets, local files, failing checks
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # pinned tools, once
+# once per clone: refuses secrets, local files, failing checks
+git config core.hooksPath .githooks
+# pinned tools, once
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
-scripts/check.sh   # shellcheck, ruff, mypy, pylint 10/10, no suppressions, unit tests
+# shellcheck, ruff, mypy, pylint 10/10, no suppressions, unit tests
+scripts/check.sh
+# aptly + gpg + apt, offline
 docker build -f docker/aptly.Dockerfile -t apt-repo/aptly:test . \
   && docker build -t apt-repo/aptly-it:test tests/integration \
-  && docker run --rm --network none apt-repo/aptly-it:test   # aptly + gpg + apt, offline
-tests/e2e/run.sh                                              # compose + real Caddy, curl matrix
+  && docker run --rm --network none apt-repo/aptly-it:test
+# compose + real Caddy, curl matrix
+tests/e2e/run.sh
 ```
 
 `scripts/check.sh` is the single definition of these checks: the pre-commit
