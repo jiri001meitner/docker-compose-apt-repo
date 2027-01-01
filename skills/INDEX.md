@@ -13,7 +13,8 @@ Fakta patří do `knowledge/`.
   projektu, rozvoz strážce) nebo čekáš na výsledek CI. Před pushem kontroly cíle
   (`scripts/check.sh`), push s doslovnou cestou, po pushi
   `gh run watch <id> --exit-status` každého běhu; strážce nepustí konec práce,
-  dokud CI neskončí úspěchem („CI commitu … běží“, „… selhalo“).
+  dokud CI neskončí úspěchem („CI commitu … běží“, „… selhalo“). Změna webu
+  jde pak hned bez ptaní na test („Změna webu není na testu“).
 - [aktualni-verze/](aktualni-verze/SKILL.md): Zapisuješ nebo měníš verzi
   čehokoli (akce `uses: …@vN`, `requirements*.txt`, image, kolekce, balíky),
   nebo zjistíš zastaralou verzi („Node.js 20 is deprecated“). Vždy nejvyšší
